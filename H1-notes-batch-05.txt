@@ -1,0 +1,62 @@
+# HackerOne Hacktivity web-app notes, batch 05 (reports 41 to 50)
+
+Source: public disclosed reports, Oct 30 to Nov 4 2026. I read the first ~2,800 characters of each body. All ten are cut off before the end. Redacted parts are unreadable.
+
+---
+
+## 41. #3920629 MariaDB r2dbc-mariadb: unsolicited server packet desyncs the connection (Medium, Info Disclosure)
+- Bug: `ServerMessageSubscriber.onNext` buffers a packet that arrives with no command in flight, then pairs it positionally with the next statement. Sequence IDs are never checked. One injected packet shifts every later response, so on a pooled connection user A's rows go to user B, and a no-match write reports a match.
+- Precondition stated up front: attacker must inject into the TCP stream (on-path, malicious server, compromised proxy). Default `sslMode` is DISABLE.
+- Trick: in protocol clients, look for "response matched to request" logic. The server never speaks unprompted, so any accept-without-request path is a bug.
+- Method: test the unmodified Maven artifact (sha256 given) against a stock server image, 9 of 10 runs hit, plus a negative control and two fix controls.
+
+## 42. #3891779 MariaDB Connector/ODBC: unquoted column names in positioned DELETE/UPDATE (Medium, SQL Injection)
+- Bug: `MADB_DynStrGetWhere()` appends `field->org_name` raw into WHERE, while the value is escaped. A column named `1 OR 1=1#` turns `SQLSetPos(SQL_DELETE)` for one row into a delete of the whole table (the `#` also removes `LIMIT 1`). The table name is raw too.
+- Trick: identifiers are attacker data wherever the schema is attacker-influenced (hostile server or table with crafted column names). Compare each identifier builder in the codebase; the one with no quoting at all stands out.
+- Trick: note that the quoted siblings do not double an embedded backtick either, so they are injectable too.
+- Method: cite file and line at both the distro package version and master HEAD.
+
+## 43. #3890329 MariaDB Connector/C++: ignores allowMultiQueries, unvalidated savepoint names (Medium, SQL Injection)
+- Bug 1: connect call passes literal `CLIENT_MULTI_STATEMENTS`, dropping the computed capability mask, so stacked queries work even with `allowMultiQueries=false`. Bug 2: `setSavepoint`/`releaseSavepoint` concatenate the name into SQL.
+- Trick: look for a security option that is computed correctly and then not used (a hardcoded flag at the call site).
+- Trick: chain two weak bugs. The multi-statement flag turns a name injection into arbitrary statements.
+- Method: compare with the sibling Connector/J, which quotes savepoint names.
+
+## 44. #3890289 MariaDB Connector/C++: escaper re-escapes its own output (Medium, SQL Injection)
+- Bug: `replaceInternal` advances the cursor by `realSub.length()` instead of `pos + length`, so it re-finds inserted text. A backslash at index 5 becomes seven backslashes (odd), so one live escape eats the closing quote. DatabaseMetaData methods with untrusted table, schema or column names become injectable. Second defect: two helpers hardcode `noBackslashEscapes=true`, so backslash is never escaped on default servers.
+- Trick: test escaping helpers with position-dependent inputs, not just single characters. Odd versus even run length is what matters.
+- Trick: compare sibling helpers for inconsistent arguments.
+
+## 45. #3954327 Shopify checkout-blocks: employee-only endpoints reachable through Next.js data URLs (Medium, Missing Authentication)
+- Bug: edge rule protects `/internal` and `/api/internal/` by URL prefix and redirects to employee login. The same pages are served at `/_next/data/<buildId>/...json`, which the rule does not match, so they return 200 JSON with no auth. Leaked an install list (201,520 records) and merchant internal flags.
+- Trick: on Next.js, retry any protected page via `/_next/data/<buildId>/<route>.json`. Read the buildId from the public `/login` page.
+- Method: the PoC script has four checks: normal (302), bypass (200), ghost buildId (404, shows it is not a catch-all), and a control route that still refuses. The control proves it is a bypass, not a public endpoint.
+- Caveat: a stale buildId returns 404 and looks fixed. Read it at run time. Only the researcher's own test shop was used.
+
+## 46. #3719670 Monero wallet-rpc: rescan_spent trusts an untrusted daemon (Medium, Info Disclosure)
+- Bug: `on_rescan_spent` lacks the `is_trusted_daemon()` check that every other caller of `rescan_spent()` has. A malicious remote daemon reports UNSPENT for a spent output, the wallet reuses it, builds a second ring around the same real input, and ring intersection reveals the real spend.
+- Trick: grep for every caller of a sensitive method and compare the guards. The one handler without the check is the finding.
+- Method: show the sibling handler side by side with line numbers, and explain the default untrusted state (`--daemon-address` without `--trusted-daemon`).
+
+## 47. #4043537 CampTix [camptix_private]: view token derived from requester's own IP (Medium, Improper Authentication)
+- Bug: the token that proves a ticket is `md5('tix-view-token-' . email . REMOTE_ADDR)`. Both issue and verify use the requester's own IP, and the POST sends nothing to the email owner and has no nonce. Knowing any attendee's email unlocks gated content. It also overwrites the real holder's stored token.
+- Trick: look at "token" schemes where the verifier recomputes from request data. If both sides come from the same request, there is no secret.
+- Trick: emails are not secrets (speaker pages, mailing lists, guessable corporate formats).
+- Method: evidence transcript from a local install with stubs for the platform functions, and the stub file stated to be outside the tested path.
+
+## 48. #4037976 Weblate: `.svn` / `.bzr` bypass the VCS-metadata exclusion (Medium, Path Traversal / Protection Mechanism Failure)
+- Bug: after a ZIP-download hardening fix, `VCS_METADATA_DIRS = (".git", ".hg")` omits `.svn` and `.bzr`, so those trees (with `wc.db`, possibly cached credentials) get bundled into component ZIP downloads. Weblate's own copy code ignores all four.
+- Trick: after a fix for a CVE, check the blacklist for completeness. Compare with another list in the same codebase to prove the omission.
+- Method: honestly framed as defense in depth, not credential theft. Lists affected releases by tag and the consumers of the set.
+
+## 49. #3979217 Basecamp: cross-account webhook PUT/DELETE (High, Improper Authentication)
+- Bug: webhook update handler authorizes on project visibility (All-access) instead of account membership. With the attacker's own account ID in the path and the victim's webhook ID, GET returns 403 but PUT returns 200, so the webhook can be repointed or deleted.
+- Trick: IDs come from one global counter shared by all accounts (consecutive IDs across accounts), so webhooks are guessable.
+- Trick: test every HTTP verb separately. Read denied, write allowed. Also try each in-scope host (`app`, `3`, API).
+- Method: two accounts you own, with logs per step. Include a negative check (the attacker cannot take the offered admission) to show no legitimate path.
+
+## 50. #3955956 37signals Launchpad OAuth: unverified attacker redirect gets victim-bound token (High, Improper Authentication)
+- Bug: any authenticated user can register an OAuth client with any `redirect_uri` (http loopback, custom schemes, wildcards), with no ownership check. The legacy implicit grant (`type=user_agent`) is still on and returns the victim's `access_token` in the URL fragment, with no client secret. The token works against the Basecamp API for read, rename and delete.
+- Trick: test OAuth AS registration for redirect validation, still-enabled implicit grants, and wildcard or scheme redirect forms.
+- Method: show impact on all three CIA parts, with read, a rename and a follow-up GET, then a delete and a 404 confirm, on the researcher's own victim account.
+- Caveat: the client registration is self-service, so the actual victim-side step needs a victim who authorizes (user interaction).

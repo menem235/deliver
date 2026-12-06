@@ -1,0 +1,55 @@
+# HackerOne Hacktivity web-app notes, batch 25 (reports 241 to 250)
+
+Source: public disclosed reports, all disclosed Jan 12 2026, all Dept of Defense program. I read the first ~1,300 characters of each body. Hosts are redacted. Payloads, keys, hashes and exploit requests from the originals are left out on purpose; each note describes the idea only.
+
+---
+
+## 241. #2962527 Dept of Defense: 2FA bypass by changing the server response (Medium, Authentication Bypass)
+- Bug: after a wrong code, the server replies with a status field. The page trusts that field, so changing the wrong-code value to the right-code value logs the user in.
+- Trick: intercept the response of the verification call and flip the status value. This works only if the session is already set before the 2FA step completes, or if the client sets the state.
+- Method: sign in, enter a bad code, edit the response in the proxy, forward. Related: #186. Caveat: needs valid credentials already.
+
+## 242. #2954381 Dept of Defense: any logged-in user can open an analytics dashboard (Medium, Improper Access Control)
+- Bug: a "Home" link under the user menu opens a platform-wide dashboard (active boards, candidates, vote rate) for low-privilege users.
+- Trick: follow every link in the app as the lowest role and compare with what the role should see.
+- Method: log in, user menu, My Boards, Home. Short report, no data was extracted.
+
+## 243. #2954320 Dept of Defense: GraphQL on a promotion board system exposes other soldiers' records (Critical, Information Disclosure)
+- Bug: after login, the GraphQL endpoint allows full introspection, and queries return personal data of other users by their ID number: board membership, evaluations, voters, clearance and identity data.
+- Trick: run introspection, build queries from the schema, and test every object field for missing object-level checks. The DoD ID can be found from the public address book certificate data (the report says that part is not the vulnerability).
+- Method: Burp history for the `/graphql` POST, edit the body. No screenshots in the report. The impact section is long, but the proof is thin. Cut off.
+
+## 244. #2914739 Dept of Defense: a cloud streaming access key left in a public script (High, Information Disclosure)
+- Bug: `/error_docs/uat.js` holds a base64-encoded secret for an AWS Firehose delivery stream, with permission to put records.
+- Trick: read JavaScript and error-page assets for config blocks. Base64 is not protection. Test only the minimum action (one harmless put) or none at all.
+- Method: fetch the script, decode, show write works. Risk: cost and data pollution. The key itself is not copied here.
+
+## 245. #2870951 Dept of Defense: Adobe ColdFusion unauthenticated file read, CVE-2023-26360 (High, Improper Access Control)
+- Bug: an old ColdFusion version has a file manager component that takes a class name from a request body. A path in it reads a config file and returns the admin password hash.
+- Trick: fingerprint ColdFusion (`/CFIDE/`, `/cf_scripts/`) and check the patch level against the Adobe bulletin. A hash can sometimes be used directly for login.
+- Method: one POST to the vulnerable component, read the response. The hash is not copied. University host.
+
+## 246. #2750977 Dept of Defense: DOM XSS in a DWR-style POST parameter with an Akamai WAF bypass (Medium, DOM XSS)
+- Bug: the `c0-id` parameter of a DWR call is reflected into the page.
+- Trick: the WAF blocked the common alert call, so the payload builds the function name by joining two string pieces and calls it by optional chaining. Same family as #204 to #206: an element with `autofocus` and an event that fires itself.
+- Method: auto-submitting form on the researcher's page. Test the same field again with other WAF-friendly syntax if one is blocked.
+
+## 247. #2750728 Dept of Defense: XSS through a POST form field with the same Akamai bypass (Medium, DOM XSS)
+- Bug: an event city field in a multi-step form is output without encoding.
+- Trick: same payload idea as #246. Accept the cookie consent first, then rerun the PoC.
+- Method: hosted auto-submit form. Many fields (event, contact) are repeated to keep the form valid. Cut off.
+
+## 248. #2665879 Dept of Defense: unauthenticated users can submit requests as other people by editing responses (Medium, Improper Authentication)
+- Bug: the create-request page redirects (302) a visitor who is not logged in, but the form works when the redirect is changed to 200 in the proxy. The email field accepts another user's address, and a separate unauthenticated URL confirms if an email belongs to a user.
+- Trick: change 302 to 200 on protected pages. Where the server accepts the later POST without checking the session, there is no real authentication.
+- Method: video proof. The victim got a confirmation email, which shows the impact.
+
+## 249. #2471924 Dept of Defense: .NET Remoting object reference leak, CVE-2024-29059 (High, Information Disclosure)
+- Bug: a metadata request to a `.rem` endpoint with a special header leaks the internal object URI. That URI is the first step to unauthenticated remote code execution by .NET Remoting deserialization.
+- Trick: request `RemoteApplicationMetadata.rem?wsdl` with the verb header and look for an object URI in the error. Method from the code-white research.
+- Method: two requests: get the URI, then a second to it. The report shows a harmless header-setting test as proof, which is the right level. The exploit body is not copied.
+
+## 250. #2468496 Dept of Defense: Palo Alto GlobalProtect command injection, CVE-2024-3400 (Critical, OS Command Injection)
+- Bug: a known unauthenticated flaw in PAN-OS GlobalProtect gives root command execution on the firewall.
+- Trick: fingerprint the GlobalProtect portal and check the version. The proof was creating a harmless file and checking that its URL changes from 404 to 403.
+- Method: one crafted request (redacted in the report), then the file check. Cites public research (watchTowr, Rapid7). The request is not copied here.

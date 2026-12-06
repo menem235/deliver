@@ -1,0 +1,30 @@
+# HackerOne Hacktivity web-app notes, batch 46 (reports 451 to 455)
+
+Source: public disclosed reports, disclosed Dec 6 to Dec 18 2024. This last batch holds 5 reports. I read the first ~750 characters of each body. Payloads, keys and credentials are left out on purpose. Cut-off reports are marked.
+
+---
+
+## 451. #2623715 Dept of Defense: candidate resumes and transcripts downloadable without login (High, Improper Access Control)
+- Bug: a public Salesforce Experience Cloud registration page has an Apex action (`getFileUploadRecord`) that returns uploaded file records to a guest user. Files from other applicants, with personal data, can be downloaded.
+- Trick: call custom Apex controller actions of a guest-accessible site through the Aura endpoint. Guest profile permissions are often too wide. Related: #399.
+- Method: capture any Aura call on the registration page, replay it with the action and class name set to the file record method. Cut off. Personal data not copied.
+
+## 452. #2083771 Dept of Defense: Jenkins script console open, with cloud role credentials readable (Critical, Command Injection)
+- Bug: the `/jenkins/script` page runs Groovy commands with no login. From there the instance metadata service returns temporary cloud credentials for the machine's role. The report also gives a reverse shell snippet.
+- Trick: unauthenticated Jenkins script consoles are a classic. Check them on forgotten hosts. A single command to the metadata address proves the impact.
+- Caveat: the report pasted live temporary credentials in the text (not copied here, and they were already expired by the disclosure date). Proof of the first command is enough. A reverse shell is beyond what most programs allow.
+
+## 453. #1278952 Dept of Defense: Jira information disclosure, CVE-2020-14179 (Medium, Information Disclosure)
+- Bug: an old Jira has an unauthenticated page under `/secure/` that lists custom field names and SLA names.
+- Trick: version-based check of a known CVE. Check the vendor advisory for the exact path, then request it signed out. Related: #395, the weaker version of this approach.
+- Method: one GET. The fields exposed are metadata (project, status, limits), not issue contents.
+
+## 454. #2221404 Mozilla (Taskcluster community instance): command execution on the worker host through an environment variable name (Low, Code Injection)
+- Bug: the worker escapes the image, command and artifact paths before building a container run command, but not the names of environment variables. A crafted name adds shell commands that run on the worker host outside the container.
+- Trick: when a program escapes most inputs, look for the field they forgot (keys, not values). Any signed-in user can create a task from the UI.
+- Method: create a task with a modified env key in the task creation page, run, and read the live log. Rated Low, as the community workers are disposable. It affects Taskcluster's worker code in general.
+
+## 455. #2706358 Mozilla: subdomain takeover of a preview CDN name on Fastly (Medium, Misconfiguration)
+- Bug: the name was a CNAME to a hostname served by Fastly, and Fastly returned "unknown domain" because nobody had added it to a service. The reporter added it and served a test page.
+- Trick: look for the "unknown domain" error text from the CDN, then claim the name in your own CDN account. Related: #330 (same program, same class).
+- Method: one proof page under a unique file name. Fix: delete the DNS record or claim the name.

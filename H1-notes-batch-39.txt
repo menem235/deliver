@@ -1,0 +1,54 @@
+# HackerOne Hacktivity web-app notes, batch 39 (reports 381 to 390)
+
+Source: public disclosed reports, disclosed Feb 26 to Mar 20 2025. I read the first ~800 characters of each body. Payloads, tokens, cookies and personal data are left out on purpose. Cut-off reports are marked.
+
+---
+
+## 381. #1457471 Shopify Partners: limited user can submit a POS lead (Medium, Improper Access Control)
+- Bug: the Referrals menu is hidden from a limited-role member, but the direct URL for the POS lead form works and saves.
+- Trick: as admin, note the URLs of actions the limited role cannot see in the menu, then open them as the limited user. Forced browsing.
+- Method: admin invites a limited member, member opens the lead URL and submits.
+
+## 382. #2946927 Nextcloud (app store): account page still shown with the Back button after logout (Low, None)
+- Bug: the authenticated page is cached by the browser, so Back shows the name and email after logout.
+- Trick: none. A cache-control header issue (no `no-store`). Low but accepted. Only matters on a shared computer.
+
+## 383. #2885636 Drugs.com: 2FA bypass and pre-account style takeover through an email change (High, Improper Authentication)
+- Bug: with "trust this device for a month" ticked, the session does not ask for 2FA again, even after the account email is changed to someone else's address. The new address is never verified, and the old session is not ended.
+- Trick: change the email to the victim's, and keep switching between the attacker's address and the victim's to keep the trusted device state. The real owner sees "email already in use" when they sign up.
+- Method: register with own email, tick trust, change the email in account details, log out and in, no OTP. Related: #200, #289, #306, #356.
+
+## 384. #2553026 HackerOne: external link warning does not highlight the domain on mobile Chrome and Edge (Low, Secure Design)
+- Bug: the warning page should show the real host in bold. On mobile Chrome and Edge nothing is highlighted, so tricks like a decimal IP after an `@` sign look like a normal site.
+- Trick: regression hunting. Read the past fixes for a feature (the report lists three), and test again on other browsers.
+- Method: open the test links from a mobile browser. Test strings use userinfo with a number host, and a long link whose real host comes after an `@`.
+
+## 385. #1237321 Urban Dictionary: CSRF to reflected XSS on an echo host (Medium, XSS)
+- Bug: the host returns any POST body, and a path ending in `.html` makes the response type HTML.
+- Trick: a text/plain form (enctype trick) where the field name carries the markup, so a cross-site form post prints it as HTML. No CSRF token is needed as the page has no session.
+- Method: a one-form HTML page that posts to a made-up `.html` path. Impact depends on cookies on that host.
+
+## 386. #2958619 MTN Group: SQL injection in a customer ID path segment (Critical, SQL Injection)
+- Bug: a quote in the `customerId` part of the URL path gives an SQL error.
+- Trick: test path segments, not just query parameters. Closing with `')` and commenting out the rest. The author ran a standard SQL injection tool, and (per the report) did not need to dump data to prove it.
+- Method: error-based confirmation, then a tool run. Host redacted.
+
+## 387. #2762462 MTN Group: OTP check relies on the client, allowing a phone number to be linked without owning it (Critical, Authentication Bypass)
+- Bug: the response to the OTP verify call is edited in the proxy from failure to success, and the site then links the phone number to the account.
+- Trick: unlike #364, here the follow-up state really changed (the number appears on the account), so the server trusts a later client step. Always prove the account changed, not just the screen.
+- Method: request a code for the victim's number, send a wrong code, flip the response. Screenshot shows the number linked. Note: the report says it is not their number.
+
+## 388. #2801787 MTN Group: self-registered admin dashboard of a merchant portal (Critical, Improper Access Control)
+- Bug: a hidden registration endpoint creates an account that goes straight into the admin dashboard. From there, merchant, cashier and supervisor records can be edited or deleted, including account numbers for payouts. Supervisor passcodes were also visible.
+- Trick: look for sign-up routes in the page code or the routes of an app that has no sign-up link in the UI.
+- Method: sign up on the hidden page, log in. The report added more affected roles in an edit. Cut off.
+
+## 389. #2746709 MTN Group: another customer's recharge history through the mobile API (High, Broken Access Control)
+- Bug: the history call takes a `customer_id` (a phone number) and returns that customer's recharges, amounts and balances. The server does not check the token owns that number.
+- Trick: proxy the mobile app with SSL pinning bypassed, and swap the number. Phone numbers are easy to guess, so there is no need to find hidden IDs.
+- Method: one POST with a changed number. Data shown in the report was redacted. Related: #337 (booking IDOR).
+
+## 390. #2818147 Sorare: very long email in the salt lookup causes a 503 (Low, Resource Consumption)
+- Bug: the user lookup endpoint checks the email format but not its length. A very long value hangs the backend.
+- Trick: test length limits on unauthenticated GET endpoints that run a regex. The report rotates the Cloudflare cookie between tries.
+- Caveat: Low. Show a sustained effect, not a single slow response. Keep tests short to avoid real harm.

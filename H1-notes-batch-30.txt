@@ -1,0 +1,55 @@
+# HackerOne Hacktivity web-app notes, batch 30 (reports 291 to 300)
+
+Source: public disclosed reports, disclosed Sep 10 to Sep 19 2025 (several are old reports disclosed late). I read the first ~1,100 characters of each body. Payloads, credentials and session values are left out on purpose. Cut-off reports are marked.
+
+---
+
+## 291. #1668489 Insightly: CSRF on the "disable linked Google account" endpoint (Medium, CSRF)
+- Bug: a GET with the linked account ID and a `_pjax` flag disables the connection, with no token or header check.
+- Trick: the ID is per user, so a CSRF page needs the victim's ID. The report uses a second account to show that the ID changes per user. Check whether the ID is guessable or visible somewhere.
+- Method: Burp CSRF PoC with one hidden field, loaded as the victim. The claimed "account takeover" is a stretch, as the report only proves disabling a link.
+
+## 292. #1597271 Insightly: stored XSS in an email subject shown in the notification list (Medium, Stored XSS)
+- Bug: the subject of a sent email is printed as markup on the email list page. It fires when any group member opens the page.
+- Trick: invite a second user to your group and plant the payload where a teammate will see it. Subjects, names and titles shown in lists are good spots.
+- Method: enable email sending, create an email with the payload as subject, open the list as another user. Video proof.
+
+## 293. #1387366 Kubernetes (elections.k8s.io): Flask session secret is the literal string "N/A" (High rated, resolved)
+- Bug: the Elekto voting app signs cookies with a trivial secret, so anyone can forge or change session data.
+- Trick: tools that guess session signing keys (flask-unsign with a wordlist, or a cookie scanner). Check the sample config in the open source repo for default secrets, as the report does.
+- Method: take the `Set-Cookie` session value, run the unsign tool, it finds the key quickly. Caveat: the session holds an OAuth token and not a user ID, so impersonating a voter is not shown. The real risk is forged flows and CSRF-like state tampering. The cookie value is not copied.
+
+## 294. #2886723 Shopify: GraphQL introspection enabled on the storefront API (None, Informative)
+- Bug: the public API answers a schema query with types, fields and mutations.
+- Trick: the standard introspection query on `/graphql` endpoints.
+- Method: one POST. Informative: introspection is intended on this API and gives no access by itself. The report links earlier similar closed reports. Only worth sending if a field or mutation is missing an authorization check.
+
+## 295. #1737358 Shopify Mobile (Android): URL scheme is not checked in the navigation activity, so a `javascript:` URL loads in the WebView (Low, Forced Browsing)
+- Bug: an exported activity takes a URL extra and loads it into the app's WebView with its JS bridge objects, without a scheme check.
+- Trick: look at exported activities and their extras. A malicious app or a link can start the activity with an attacker URL.
+- Method: static analysis of the APK (app version and hash are listed), an intent that starts the activity. Impact is script running inside the app's bridge. Rated Low, so a malicious app on the device is needed.
+
+## 296. #3292573 Django: SQL injection through a FilteredRelation alias containing a double quote (Critical rated, resolved)
+- Bug: the alias for a `select_related` of a filtered relation is not quoted properly, so a quote character in a user-controlled alias breaks the SQL.
+- Trick: same family as #255. When Django lets a name come from a dictionary of keyword arguments, test the quote characters of each database. The proof is a unit test that shows a syntax error with the quote.
+- Method: add a test to the Django test suite, run it, read the SQL. Caveat: needs an app that uses a user value as an annotation name.
+
+## 297. #2999394 WordPress (bbPress): CSRF on registration lets an attacker set the new user's forum role to keymaster (Medium, Privilege Escalation)
+- Bug: `bbp_user_add_role_on_register` reads a user-supplied `bbp-forums-role` from the POST at registration, and there is no nonce on the registration form.
+- Trick: look for role or capability parameters on public forms. Here the registration form is public, so the attacker can post it directly. The CSRF part claims the admin is tricked into visiting the page (the report is a little confused here: the registration would work without the admin).
+- Method: an auto-submitting form to `wp-login.php?action=register`, with the extra role field. The user stays a WordPress subscriber but is a full forum manager.
+
+## 298. #1073725 Insulet (Omnipod): DOM XSS on two pages through URL data written into an iframe (Medium, DOM XSS)
+- Bug: a script copies the page's query string into a `document.write` of an iframe tag, so a quote character in the query ends the attribute and adds an `onload` event.
+- Trick: read the page scripts for `location` going into `document.write` or `innerHTML`. A fragment or query that ends with a quote is enough.
+- Method: two URLs, two screenshots, the script quoted in the report. The report also notes more pages may have the same code.
+
+## 299. #2588426 Django: SQL injection in JSONField key transforms used in `.values()` (High, SQL Injection)
+- Bug: a JSON key name taken from user input and put in `.values("field__" + user_input)` ends up in the alias of the SQL and breaks the quoting.
+- Trick: another alias injection from the same researcher as #296. A quote in the key gives a syntax error, which shows the key is inside the SQL.
+- Method: a unit test run on SQLite. Caveat: the app must use user input as a key in `.values()` or `.annotate()`.
+
+## 300. #3250691 Khan Academy: leaked credentials for 337k users and one employee on a breach search site (High rated, resolved)
+- Bug: not a bug in the app. The researcher found Khan Academy accounts in a leak database, one a valid employee login.
+- Trick: leak search sites as recon, to find valid credentials of staff. Do not log in or collect the data. Report that the account exists, and suggest new-device checks (OTP) and credential-stuffing defenses.
+- Method: the report offers to ask the leak site to remove the data. Caveat: many programs treat leaked user credentials as out of scope. Employee credentials that are still valid made this one count. Credentials are redacted and not copied.

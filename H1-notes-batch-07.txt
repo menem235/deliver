@@ -1,0 +1,57 @@
+# HackerOne Hacktivity web-app notes, batch 07 (reports 61 to 70)
+
+Source: public disclosed reports, Oct 7 to Oct 16 2026. I read the first ~2,800 characters of each body. Cut-off reports are marked. Redacted parts are unreadable.
+
+---
+
+## 61. #3966599 AWS go-httpbin on *.aws.dev: cookie tossing and open redirect (Medium, Missing Authentication)
+- Bug: unauthenticated go-httpbin. `/cookies/set?name=val&attr[Domain]=aws.dev` sets a cookie scoped to the parent domain, so it is sent to sibling apps. `/redirect-to?url=` redirects anywhere.
+- Trick: when you find httpbin-style helper services under a shared parent domain, test the cookie `Domain` attribute. Cookies set on the parent can break sibling apps.
+- Trick: show impact with a harmless crafted cookie value that triggers a WAF 403 on a different app (one-user DoS).
+- Method: tested only on the researcher's own session. Cut off.
+
+## 62. #3972760 HEY: case-sensitive scheme check in `/proxy_image` gives an open redirect inside the desktop app (Medium, Open Redirect)
+- Bug: `https://` is proxied, `HTTPS://` is not recognized, so the endpoint 302s to the raw URL. The HEY desktop app treats any `app.hey.com` URL as internal, so the attacker page loads inside a HEY window.
+- Trick: scheme case (`HTTPS://`), percent-encode the inner URL (unencoded, Rails collapses `//`), and end the URL with `/print` or `?x=/print` to satisfy the app's window allowlist.
+- Trick: a plain redirect is low value. Show where the redirect crosses a trust boundary (desktop allowlist, sanitizer, client-side link proxy all pass it). Test other platforms (Android was not affected).
+- Method: destination server logs show the Electron User-Agent. Cut off in the checks.
+
+## 63. #4071064 Essity: self-registration on an internal supplier portal (Medium, Missing Authentication)
+- Bug: `/Account/Register` is hidden from the UI, found in JS or standard ASP.NET Identity routes, with no invitation or domain check. The form has no password field, so confirm email, then Forgot Password to set one. Logged in, the vendor APIs return live vendor numbers and names.
+- Trick: after ASN enumeration, test default Identity routes (`/Account/Register`, `ConfirmEmail`, `ForgotPassword`). Creating the account without a password then using reset is a common trick.
+- Method: use the program's HackerOne alias email. Proof via API calls that fire on login (`/vendor/Vendors`). Cut off.
+
+## 64. #3897236 AWS Amplify CLI: RCE via prototype chain in amplify-velocity-template (High, Code Injection)
+- Bug: the npm fork of velocityjs never got upstream prototype-chain guards. A `.vtl` resolver template reaches the `Function` constructor via `$x.toString().constructor.constructor`, and runs OS commands during `amplify mock api`.
+- Trick: for template engines, try `obj.toString().constructor.constructor` to get `Function`. Forks often lack upstream security fixes, so diff against upstream.
+- Method: standalone `poc.js` using the same code path as the CLI (`VelocityTemplate.render`), with pinned package versions and a proof file in `/tmp`. Attacker needs the victim to open a malicious project. Cut off.
+
+## 65. #3801107 bbPress 2.7.0 dev: private and hidden forum content via core REST (Critical, Improper Access Control)
+- Bug: 2.7.0 sets `show_in_rest => true` for forum, topic and reply. Visibility is enforced only in `pre_get_posts`. The core REST single-item endpoint uses `get_post($id)` and `check_read_permission()` returns true for `publish`. Topics and replies in private forums stay `publish`, so anyone can read `/wp-json/wp/v2/topic/<id>`.
+- Trick: when a plugin enforces access through query filters, test the direct-ID paths (REST single item, feeds, oEmbed, XML-RPC). Check which CPT flags changed between versions (`show_in_rest`).
+- Method: show that front end, collection endpoint and forum endpoint deny the same request. Not affecting 2.6.x. Cut off.
+
+## 66. #4053546 bbPress 2.6.18 + BuddyPress: subforum topics under a private forum leak to public Activity (Medium, Info Disclosure)
+- Bug: `hide_sitewide` computed with `bbp_is_forum_public($forum_id, false)`, which ignores ancestors. A public subforum under a private parent broadcasts topic title, body and link to the BuddyPress activity stream (`/wp-json/buddypress/v1/activity`), while the permalink returns 404.
+- Trick: nested-object visibility. Test child objects of private parents on every integration (activity, search, feeds, notifications).
+- Method: one-line fix proposed (drop the `false` argument). Short curl steps with the 404 control.
+
+## 67. #4071670 HackerOne Code: live password reset token sent to Datadog RUM (Low, Insufficiently Protected Credentials)
+- Bug: reset link puts a 64-char token in the query string. Datadog RUM records `view.url` verbatim (no `beforeSend`, sample rate 100). The same session records the account handle in another view, so token and account are paired.
+- Trick: after a fix for one sink (Segment) check other telemetry SDKs on the same page (RUM, Sentry, Intercom). The previous fix was sink-specific and path-specific.
+- Method: references the earlier resolved report and its retest notes to show this is a distinct sink. Cut off.
+
+## 68. #3994056 R3 Artifactory: admin takeover by default empty join key (Critical, Improper Authentication)
+- Bug: Artifactory's default empty `join.key` makes the HMAC key 32 space bytes. Forging an HS256 JWT with that key and POSTing it to `/access/api/v1/registry/join` returns an admin token.
+- Trick: default-secret checks on self-hosted artifact managers (empty or known default signing keys).
+- Method: report lists impact scale (users, repos, tokens extracted). Caveat: it states that it extracted tokens, and that is more access than minimal proof needs. Cut off. I did not copy any token or key values.
+
+## 69. #3960681 Monero GUI: update check bypasses SOCKS/Tor proxy (Medium, Info Disclosure)
+- Bug: `Updater::fetchSignedHash()` builds a `Network` with no proxy, so the hourly update check fetches `hashes.txt` directly and leaks the real IP. Every other network client uses the proxy setting.
+- Trick: when an app has a proxy or Tor setting, enumerate every network client and see which one skips it. Look for a proxy-less constructor.
+- Method: loopback PoC driving the real `net::http::client` class: empty proxy connects direct, configured SOCKS goes through the proxy. Cites the project's own comment that unproxied requests are deanonymizing bugs. Cut off.
+
+## 70. #3908943 MariaDB: DROP PACKAGE leaves PACKAGE BODY grant (High, Improper Access Control)
+- Bug: `DROP PACKAGE` removes both `mysql.proc` rows but only the PACKAGE row in `mysql.procs_priv`. The orphaned PACKAGE BODY EXECUTE grant then applies to a new package of the same name, which runs with the new definer's privileges and can read tables the grantee cannot.
+- Trick: orphaned grants after drop. Test "drop and recreate under same name" on every object type (procedures, functions, packages, views, roles).
+- Method: one batch with four object types shows the other three cleaned up. Then the two-sided control (direct SELECT denied, package call leaks). Needs `sql_mode=ORACLE`. Cut off.

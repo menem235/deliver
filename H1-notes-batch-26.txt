@@ -1,0 +1,55 @@
+# HackerOne Hacktivity web-app notes, batch 26 (reports 251 to 260)
+
+Source: public disclosed reports, disclosed Nov 19 2025 to Jan 12 2026. I read the first ~1,200 characters of each body. Payload strings and exploit requests are left out on purpose; each note describes the idea only. Cut-off reports are marked.
+
+---
+
+## 251. #2061982 Dept of Defense: account creation without event code by changing a response (Low, Business Logic)
+- Bug: a registration flow that needs an event code and email check continues if the server's reply is edited in the proxy.
+- Trick: same client-side trust as #186 and #241. Flip the verification result in the response.
+- Method: the proof is only a video. Low severity: it gives an account and event join without the code.
+
+## 252. #186367 Dept of Defense: SQL injection in a space-weather query form (High, SQL Injection)
+- Bug: a date and time field of a coronal event query goes into a MySQL statement. Error-based technique prints the database version.
+- Trick: the XML-style error technique (a grouped `CONCAT` with `RAND`) puts the version into the error message. The author notes a similar form behind a WAF.
+- Method: enter the string in the field, read the version. Old report (low ID). The author admits the impact is unclear because no more data was checked.
+
+## 253. #3445890 Basecamp (Campfire): link preview fetcher allows link-local addresses (Medium, SSRF)
+- Bug: `/unfurl_link` fetches a user URL for preview data. The private-network guard blocks private and loopback ranges but not link-local (169.254.0.0/16, fe80::/10), which includes the cloud metadata address.
+- Trick: compare the guard with the language's own helpers (the Ruby `private?` is false for link-local while `link_local?` is true). Check each IP class: link-local, CGNAT, IPv4-mapped IPv6, NAT64 (see #174).
+- Method: code reading with file and line references, plus one POST. Result is returned if the response is HTML, otherwise blind. Needs a signed-in user.
+
+## 254. #1068477 Trellix (McAfee Japan): reflected XSS in a `targetURL` parameter (Medium, Reflected XSS)
+- Bug: the value is placed inside a JavaScript string in a function (a "go back" handler), and quote plus bracket closes it.
+- Trick: view source to see where the value lands, then close the string and call out. Common on old ASP pages.
+- Method: one URL with one parameter, and a screenshot. Wildcard scope helped (many old subdomains).
+
+## 255. #3417967 Django: SQL injection through a FilteredRelation alias on PostgreSQL (High, SQL Injection)
+- Bug: Django's alias check (a regex for forbidden characters) misses PostgreSQL dollar-quoting, so a column alias given as user data can turn part of the query into a raw string and allow injection. Follows CVE-2025-57833 and CVE-2025-59681.
+- Trick: in a patched-twice area, think of the database's other quoting syntaxes. Dollar quotes (`$tag$`) replace single quotes in PostgreSQL. Requires an app that passes user data as the annotation name via keyword expansion.
+- Method: a unit test added to Django's test suite, run on a PostgreSQL container, with a file read on the database host as the proof. The raw output of the file read is not copied.
+
+## 256. #2932960 Stripo: blind SSRF in the export to webhook service (Critical, SSRF)
+- Bug: a webhook export account takes any URL, and the server calls it (Java HTTP client, from a cloud address).
+- Trick: look for "send to Zapier or webhook" integrations. The researcher confirmed with a request-catcher host, and the path and headers of the call show what the server sends.
+- Method: one API call to create the account with a webhook URL, then see the callback. Caveat: only blind and external, and the rated Critical is generous without an internal target. The PoC fills fields with shell-style strings, which do nothing here.
+
+## 257. #3434156 Revive Adserver: username validation bypass after a patch (Medium, Improper Authentication)
+- Bug: the fix blocks control characters and whitespace, but zero-width space, right-to-left override and similar Unicode formatting characters still pass. So "admin" plus an invisible character is a second, look-alike account.
+- Trick: test an incomplete patch with invisible and bidi characters (U+200B, U+202E, U+200E, U+FEFF). See also #160, same idea. A check using `\s` does not cover them.
+- Method: PHP test snippets that run the regex on the strings. Report is long and structured as "3 of 4 vectors bypass". Cut off.
+
+## 258. #3329310 Basecamp (Campfire): bot key check lets anyone post as any user (High, Improper Authentication)
+- Bug: the bot key is `id-token`. Splitting `1-` gives an empty token (nil), and the lookup `find_by(id:, bot_token: nil)` matches any normal user, since they have no bot token.
+- Trick: look for `find_by` with a value that can become nil. Sequential IDs make the user easy to pick. Send the key with an empty right side.
+- Method: one unauthenticated POST to a room messages path as the key `2-`. Message shows up as that user. Fix: reject blank tokens, compare in constant time.
+
+## 259. #3328367 Django: incomplete fix for archive path traversal, CVE-2021-3281 (Low, Path Traversal)
+- Bug: the guard compares `abspath` of the target with `startswith`. Trailing separators are stripped, so a sibling folder that shares the prefix (like `/var/library` against `/var/lib`) passes.
+- Trick: the prefix-collision flaw, same as #173. Check any `startswith` after `abspath` or `realpath` with no trailing separator.
+- Method: short Python demonstration. Low severity, as it needs an archive with the right name and an existing sibling folder.
+
+## 260. #3411750 Revive Adserver: stored XSS in a campaign name in the Banners picker (Medium, Stored XSS)
+- Bug: a low-privilege user stores HTML in an advertiser or campaign name. It is shown unescaped in the admin's Inventory, Banners picker.
+- Trick: stored payloads in names that show in a high-privilege screen. Check every pop-up, picker and drop-down, as they are often not escaped like the main pages.
+- Method: two screenshots. Impact depends on admin cookies and CSP.

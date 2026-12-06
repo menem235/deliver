@@ -1,0 +1,52 @@
+# HackerOne Hacktivity web-app notes, batch 33 (reports 321 to 330)
+
+Source: public disclosed reports, disclosed Jul 3 to Jul 17 2025. I read the first ~1,100 characters of each body. Payloads, tokens and cookies are left out on purpose. Cut-off reports are marked.
+
+---
+
+## 321. #3181803 MainWP: reflected XSS in the Manage Tags Notes field (Low, Reflected XSS)
+- Bug: text saved in a tag's Notes field is printed back unescaped right after saving.
+- Trick: same researcher and same pattern as #320. Walk each form in a plugin dashboard and test the note and description fields.
+- Method: type markup, save. Low: the script runs only in the saver's own session. The report admits this.
+
+## 322. #3179138 MainWP: reflected XSS in Create Category on the post form (Low, Reflected XSS)
+- Same class as #321 for the Category Name field. Only the attacker's session runs the script.
+- Caveat: a batch of near-identical reports from one researcher (#320, #321, #322, #324, #328) all got Low. Show a path where another user is hit (stored, or a link with GET parameters), otherwise it stays Low.
+
+## 323. #3178999 HackerOne: account takeover through SCIM provisioning (High, Improper Access Control)
+- Bug: with a verified domain and SSO set up, an organization admin can use the identity provider's directory to change the email of an existing HackerOne account (a victim with an outside domain) to an address on the verified domain, with no notice to the victim. Then a password reset goes to the attacker's address.
+- Trick: the mismatch of two Okta fields. Keep the victim's address in `username` (so the import maps to the existing user) and put the attacker's verified-domain address in `email` (so the domain check passes). A different arrangement created a new user, or was rejected.
+- Method: sandbox program with SSO and SCIM turned on, a directory user with an address on the verified domain, assign the victim account to it, change the email field, then use password reset. Two missing notifications are called out as secondary issues. Cut off.
+
+## 324. #3176981 MainWP: stored XSS in the Add Contact name (None rated, resolved)
+- Bug: the contact name is saved raw and executes when an admin opens the client's page.
+- Trick: the payload starts with a `</TITLE>` close, since the name is placed in the page title as well.
+- Method: edit a client, add the contact, reload. This is the stronger variant of the series, since it is stored and hits other admins. The class label says "Reflected" though it is stored.
+
+## 325. #3179850 Weblate: IP address shown in an email is "PII exposure" (None, resolved)
+- Bug: the notification email names the IP of a sign-in.
+- Trick: none. A privacy and policy argument about mail servers storing the content.
+- Method: no PoC. The report is a general statement, and the program closed it as resolved with no severity. Not a pattern to copy: always include a concrete attack.
+
+## 326. #3248712 WakaTime: race condition allows duplicate organization names (None, Not Applicable)
+- Bug: the second creation with the same name is blocked, but parallel requests sent in one packet create several organizations with the same name.
+- Trick: single-packet attack in Burp (send a group in parallel) against a "check then insert" uniqueness rule without a database constraint.
+- Method: create the first org, then duplicate the create request over ten times and send in parallel. Not Applicable: the title says "Not a Vuln", and duplicate names have no security impact. A race is only worth reporting if it breaks money, limits, or access.
+
+## 327. #1577940 HackerOne: a banned user's old API token still reads their account data (Medium, Improper Access Control)
+- Bug: tokens made before a permanent ban keep working on the hacker API: reports, balance, earnings, payouts, programs.
+- Trick: test lifecycle states for tokens: ban, delete, role removal, password change. Tokens often outlive the account state.
+- Method: curl calls with basic auth for six read endpoints. The report notes the program restricts ban-bypass tests, and that it was done on a test account. Token redacted.
+
+## 328. #3181802 MainWP: reflected XSS in Client Notes (Low, Reflected XSS)
+- Same class as #321 and #322, in the Edit Client notes. Runs right after saving, in the same session. Low.
+
+## 329. #3230359 Lichess: CSRF changes the network routing setting through a GET link (Medium, CSRF)
+- Bug: `GET /account/network?usingAltSocket=false` changes an account setting, so a link or image is enough.
+- Trick: state changes through GET. Look at settings URLs with parameters and replay them in a private window or from another site.
+- Method: a one-link HTML page sent to a victim who is logged in, and screenshots of before and after. Impact is small (routing choice), but it shows the class.
+
+## 330. #2899858 Mozilla: subdomain takeover of a `firefox.com` subdomain that pointed to an unclaimed hosting entry (Medium, Misconfiguration)
+- Bug: a subdomain was a CNAME to a hosted name that no one had registered at the host, so the reporter registered it. (Host and subdomain are redacted.)
+- Trick: check the scope rules for domain takeovers (this program accepts them with a PoC for listed domains). Look for dangling CNAMEs to hosting services. Certificate authority records stopped the reporter from getting a TLS certificate, which reduces impact.
+- Method: show a unique page on the subdomain. Impact claims: trusted-domain malware or phishing hosting, and a cookie bomb (large cookies set from the subdomain that block the parent site for a user).

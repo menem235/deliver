@@ -1,0 +1,74 @@
+# HackerOne Hacktivity web-app notes, batch 04 (reports 31 to 40)
+
+Source: public disclosed reports, Nov 5 to Nov 10 2026. I read the first ~2,800 characters of each body. Cut-off reports are marked. Redacted parts are unreadable.
+
+---
+
+## 31. #3840113 Essity: 120k+ consumer emails leaked via WordPress author enumeration (Critical, Info Disclosure)
+- Bug: WP loyalty site, `/?author=N` for sequential IDs. 98.4% of users have their email set as display name, exposed in author page `<title>`, REST `/wp/v2/users`, author RSS, and Gravatar hashes. No noindex, so search engines can index it.
+- Method: find the top ID by bisecting 200 vs 404 (123109 exists, 123110 does not). Sample 250 IDs across the range with a loop and grep for `@`. Report the exposure rate and an estimate, not a full dump.
+- Trick: the staging site shares the same database, so list it as also affected.
+- Trick: use title tags, since the email shows in browser tabs and search results.
+- Caveat: the REST sample in the report was redacted. Cut off.
+
+## 32. #3849007 MariaDB CLI utilities: SQL injection via unescaped table names (None severity, resolved)
+- Bug: `mariadb-show --count --verbose` builds ``SELECT COUNT(*) FROM `%s` `` from `SHOW TABLES` output without escaping. A malicious server returns a table name that breaks out of the backticks. Also `mariadb-convert-table-format.sh` (`show table status like '$table'`, quote and LIKE wildcard injection) and `mariadb-dump` (client DoS / buffer issues).
+- Trick: reverse-attack model. The attacker runs a hostile database, and the victim runs an admin CLI tool against it. Look for CLI clients that reuse server-returned names in follow-up queries.
+- Trick: PoC creates a table named with a backtick, `HAVING 0 UNION SELECT user() INTO OUTFILE ...#`. Names of tables and columns are attacker-controlled data.
+- Method: grep client sources for `snprintf` with `%s` in SQL, link exact file and line at a commit hash.
+- Cut off in `mariadb-dump --system=servers`.
+
+## 33. #3417759 Trellix healthwatch: broken access control chain (Medium)
+- Bug chain: (1) registration form checks the email domain only client side, so Burp edit to an external email works; (2) account is "pending admin approval", but Forgot Password sets a password and lets you log in, skipping approval; (3) `/api/ApiV1/GetCustomerDetailByEmail` lists all customers and employee emails to any low-privilege user.
+- Trick: in approval-gated signups, try password reset or email verification links to activate the pending account.
+- Trick: edit the email in the intercepted request after the client-side check.
+- Trick: confirm leaked emails are real staff with LinkedIn OSINT.
+- Cut off in the recommendations.
+
+## 34. #4094236 Weblate translation-finder: billion laughs in Qt .ts discovery (Medium, XML Entity Expansion)
+- Bug: `_get_qt_ts_version()` uses expat with default entity processing. The attacker declares nested entities in the DOCTYPE and references them in the root `version` attribute. Expat expands attribute values before `StartElementHandler` fires, so the early-abort guard does not help.
+- Trick: expat's built-in protection limits the amplification ratio (~100x), not absolute work. Combined with a 1 MiB sniff cap, a ~950 KB file gives ~55 MB of expansion per parse, and cost scales with the number of crafted files.
+- Trick: argue from the maintainers' own recent hardening. Its budgets cap bytes per result but not the result count, which is the axis this bug scales on.
+- Method: verify against both master and the released PyPI version, diff the function, `git merge-base --is-ancestor` for the fix status, check no existing CVE or GHSA. Suggest a CVSS vector with the reasoning (needs repo write, availability only).
+- Cut off in the PoC.
+
+## 35. #4077800 strands-agents/tools: consent prompt markup injection leading to RCE (Medium, OS Command Injection)
+- Bug: the human-approval prompt is rendered with `prompt_toolkit.HTML(f"{prompt} ")` without escaping. Markup like `<hidden>` or a same-color `<style fg bg>` hides part of the string the operator approves. The hidden part runs. `use_computer` `app_name` reaches three unsanitized sinks (Windows `start` with `shell=True`, AppleScript `do shell script`, PowerShell `AppActivate`).
+- Trick: for human-in-the-loop gating, check whether the approval UI escapes the displayed arguments. Rendering bugs defeat consent.
+- Trick: attack path is indirect prompt injection in content the agent reads that influences a tool argument.
+- Method: prove with the real `get_user_input()` and the parser's `to_formatted_text` (SGR 8 conceal, fg equals bg). Explicitly separate it from a prior CVE (different root cause, files and fix) so triage does not dupe it.
+- Cut off in the sinks.
+
+## 36. #4152553 WordPress Secure Custom Fields: unauthenticated read of private, draft and password-protected posts (High, Info Disclosure)
+- Bug: `acf_get_posts()` uses `post_status => 'any'` and never checks `read_post`. Reference fields (relationship, post object, page link) then return the full `WP_Post`, including body and plaintext `post_password`, to anonymous users.
+- Trick: look at which paths a past patch covered (AJAX, REST, block bindings) and find the remaining call sites (render, `format_value`, JSON-LD). Incomplete patch gaps are good targets.
+- Trick: the "write" step is only delivery. The leak works with metadata written by WP-CLI, so no form submission is needed.
+- Method: show core's own answers (404, 401, password form, `current_user_can('read_post')` false) next to the plugin's output for the same post, on a fresh install with the exact versions.
+- Cut off in the steps.
+
+## 37. #4029867 WordCamp Meta gpre: password-protected event RSVP list readable (Medium, Improper Access Control)
+- Bug: custom wrapper `/gpre/v1/event/{recurrence_id}/rsvp-responses` has `permission_callback => '__return_true'`. Core GatherPress route returns 401 for password-protected events, the wrapper returns 200 with attendee names, user IDs and profile URLs.
+- Trick: when a plugin has a core route plus a custom wrapper, diff their permission callbacks. Wrappers often drop the gate.
+- Trick: grep for `__return_true` in `permission_callback`.
+- Method: reproduce locally in the Meta Docker, not production. Show side-by-side 401 versus 200 for the same event. Preempt duplicates by naming the similar reports and why they differ.
+- Cut off in the response sample.
+
+## 38. #3942522 wordpress.org Rosetta: Editor can invite users as site Administrator (High, Improper Access Control)
+- Bug: mu-plugin on `admin_action_adduser` stores the invite option with `role` straight from `$_REQUEST['role']` before consulting `get_editable_roles()`. `/newbloguser/{key}/` then calls `set_role()` without `wp_ensure_editable_role()`. An Editor posts `role=administrator`, which is not in the dropdown.
+- Trick: UI dropdown filtering is not enforcement. POST roles that the UI hides.
+- Trick: look at multi-step flows (invite, store, accept) where the check happens at neither store nor apply time.
+- Method: quote official docs for the intended security model, and rule out a look-alike case (Learn site) to head off a "by design" reply.
+- Cut off in the component list.
+
+## 39. #3941626 CampTix Instamojo: fail-open MAC and webhook without payment-to-order binding (High, Improper Access Control)
+- Bug: (1) `payment_return` marks a draft order PENDING from `tix_payment_token` alone; (2) `payment_notify` with an invalid HMAC still sets PENDING (fail-open); (3) with a valid MAC and Credit, the token comes from the query string, which the MAC does not cover, so a cheap legitimate payment can complete another order.
+- Trick: in payment webhooks check what the signature covers (body only versus query params), and whether payment ID and amount are bound to the order.
+- Trick: compare with sibling gateways in the same plugin (Razorpay, Stripe), which store order ID and amount and verify. The difference proves it is not by design.
+- Trick: look for `==` instead of `hash_equals` and for else-branches that still change state.
+- Cut off in the vulnerable code.
+
+## 40. #3871816 WordCamp Reports: unauthenticated export of Meetup organizer PII CSV (High, Improper Access Control)
+- Bug: in `Meetup_Details::export_to_file()` (hooked to `admin_init`) the check is `! wp_verify_nonce(...) && current_user_can(...)` instead of `||`. Anonymous users pass, and the export includes private fields (email, postal address, Slack handles, notes).
+- Trick: `admin_init` hooks run for unauthenticated requests too (`admin-ajax.php`, `admin-post.php`). Look for export or download handlers there.
+- Trick: truth-table the condition in the report, and show the sibling classes using `||`.
+- Method: static code review of public plugin source, then a minimal request. Cut off in the impact section.

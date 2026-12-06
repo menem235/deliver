@@ -1,0 +1,55 @@
+# HackerOne Hacktivity web-app notes, batch 12 (reports 111 to 120)
+
+Source: public disclosed reports, disclosed Jul 31 to Aug 20 2026. I read the first ~2,800 characters of each body. Cut-off reports are marked. No secrets from the originals are copied.
+
+---
+
+## 111. #3648638 Monero GUI: `monero://` deeplink with `tx_amount=(all)` triggers send-all (Medium, Business Logic)
+- Bug: QR and manual URIs use the typed backend parser, but external deeplinks use a separate QML parser that forwards the raw `tx_amount` string. The literal `"(all)"` is an internal sentinel for "send all unlocked balance", so a crafted link prepares a send-all to the attacker's address.
+- Trick: look for sentinel strings in UI models (`"(all)"`, `"max"`, `-1`, `null`) that external input can reach. Compare two parsers for the same input type (deeplink versus QR).
+- Method: static code trace across four files with line numbers, comparing the strict parser. Still needs the user to confirm. Cut off.
+
+## 112. #3619409 Monero GUI Windows installer: p2pool directory writable by all users (High, Improper Access Control)
+- Bug: installer line `Name: "{app}\p2pool"; Permissions: users-full` in a Program Files path. The GUI runs `p2pool.exe` from there after checking only that it exists, so a low-privileged user can plant a binary that runs as whoever starts P2Pool mining.
+- Trick: on Windows, run `icacls` on every directory under the install path. Look for installer scripts (Inno Setup `Permissions:`) that grant `users-full`. Then find who executes from the directory.
+- Method: harmless PoC exe that writes a marker file with the username and time. Local issue only.
+
+## 113. #3515557 Monero multisig: one malicious participant can cause a double payment (Medium, Business Logic)
+- Bug: the last signer signs tx A (input A to X), withholds it, and claims "stale data" failure. The group builds tx B (input B to X). He releases both. Wallet tools cannot show or select inputs, and "made with stale data" gives a plausible excuse.
+- Trick: protocol-level social attack. Look for flows where a fail-and-retry is normal and users cannot verify that the earlier attempt is dead (no input visibility, no input selection, expiring signatures).
+- Method: compares with Bitcoin (visible inputs, input selection, no signature expiry). Notes the mitigation (show inputs) is incomplete. Says no AI was used. Cut off.
+
+## 114. #3620006 monero-wallet-rpc: restricted mode not enforced by many handlers (High, Improper Authentication)
+- Bug: `--restricted-rpc` checks are written per handler. `create_wallet`, `open_wallet`, `close_wallet`, `create_address`, `export_key_images`, `get_tx_key`, `get_reserve_proof` and others succeed for a restricted client, while `transfer` is correctly denied.
+- Trick: when a security mode is implemented ad hoc in each handler, list all handlers and test each one in that mode. A diff against the allowlist finds the gaps. Compare #46 and #118.
+- Method: lists validated methods, a CVSS vector with an honest deployment note (loopback default, auth on), affected version range by commit and tag, and an AI-usage disclosure. Cut off at the root cause.
+
+## 115. #3601469 monerod: ZMQ JSON-RPC ignores restricted/public-node mode (High, Improper Authentication)
+- Bug: HTTP RPC hides admin methods in restricted mode. The ZMQ handler does not inherit that, so `start_mining` (attacker payout address, thread count), `stop_mining`, `save_bc`, `set_log_level`, `get_peer_list` work for an unauthenticated remote client if ZMQ is bound beyond loopback.
+- Trick: when a service exposes several transports or interfaces (HTTP, ZMQ, gRPC, WebSocket), test whether each applies the same policy.
+- Method: line-linked chain from README promise to the dispatch code, with the loopback default admitted in the severity argument. Cut off.
+
+## 116. #3930957 Myndr: CORS reflection with credentials (None severity, Improper Access Control)
+- Duplicate of #95 in substance (`admin.myndr.net` reflects any `*.myndr.net` and `http://` origin with credentials). Filed earlier (Aug 12), resolved with no severity.
+- Note for study: two reports with the same finding were disclosed. The reflection needs a subdomain foothold, so the program did not rate it.
+
+## 117. #3782701 Mozilla Taskcluster: unauthenticated RCE via GraphQL `filter` and sift `$where` (Critical, Code Injection)
+- Bug: `/graphql` passes the free-form JSON `filter` to `sift(filter)`. In sift 17.1.3 a string `$where` becomes `new Function("obj", "return " + params)` unless `CSP_ENABLED` is set. The anonymous role has `auth:expand-scopes` and similar scopes, so resolvers (`expandScopes`, `roles`, `hooks`, ...) run the filter. One POST gives code execution and the process environment.
+- Trick: MongoDB-style query libraries (sift, mingo) with `$where` or `$function`. Any API that passes a client JSON object as a query or filter into them is a candidate. Check which library version supports string operators.
+- Trick: anonymous GraphQL access plus a loose arg type (JSON scalar).
+- Caveat: the report states it read process environment secrets, which is more than minimal proof. I did not copy any values. Cut off.
+
+## 118. #3699522 Monero: `check_reserve_proof` counts duplicate entries (Medium, Business Logic)
+- Bug: the verifier adds each entry's amount to `total` without checking that key images or `(txid, index)` are unique. The prover repeats one output N times, rebuilds the prefix hash with N copies of the key image, and signs each row, so the reported reserve is N times larger.
+- Trick: verification routines that sum over client-provided lists. Test duplicates, negative or overflow values, and empty entries.
+- Method: unit test that rebuilds the prefix and per-row proofs with a toy total loop, since the daemon is needed for the full check. Cut off.
+
+## 119. #3687543 monero-wallet-rpc: `relay_tx` has no restricted-mode guard and trusts the pending_tx (Low, Improper Access Control)
+- Bug: a PR added `m_restricted` guards to sibling handlers but missed `on_relay_tx`. It deserializes a caller blob into `pending_tx` and calls `commit_tx`, which trusts `selected_transfers`, `tx_key` and `construction_data`. A caller can mark the victim's outputs as spent, freezing them, and plant their own tx key.
+- Trick: after a "add guard to sensitive methods" commit, look for handlers it missed. Check what state is written from client-supplied serialized objects (ownership checks missing).
+- Method: shows the fix commit and PR number, and a side-by-side with the guarded handlers. Cut off.
+
+## 120. #3723248 Node.js llhttp: `Connection: close<TAB>` ignored, request smuggling (Medium, HTTP Request Smuggling)
+- Bug: after the `close` token, llhttp accepts comma, space, CR and LF but not HTAB. The parser falls back and drops the pending CONNECTION_CLOSE state, so a second request in the same TCP write is parsed (the app sees two requests).
+- Trick: header-parsing edge cases with whitespace: HTAB (`\t`), vertical tab, form feed, obs-fold, around tokens in `Connection`, `Transfer-Encoding`, `Content-Length`. Compare against a front proxy that handles the same bytes differently for real smuggling.
+- Method: manual repro with `nc` and `printf`, two controls (plain close, close with a space) and the vulnerable case, on three Node versions, with links to the llhttp source. Cut off.

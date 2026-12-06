@@ -1,0 +1,55 @@
+# HackerOne Hacktivity web-app notes, batch 09 (reports 81 to 90)
+
+Source: public disclosed reports, disclosed Sep 17 to Sep 18 2026 (mostly Nextcloud apps). I read the first ~2,800 characters of each body. Cut-off reports are marked. Session cookies and tokens in the originals are not copied here.
+
+---
+
+## 81. #3770482 Nextcloud files_lock: write-share collaborator places a permanent lock that locks out the owner (Medium, Improper Access Control)
+- Bug: a user with `permissions=19` on a shared file can place a `TYPE_TOKEN` lock with infinite TTL (`eta: -1`). It has no owner override, survives share revocation and the locker's account deletion. The owner gets 423 Locked, and the admin CLI unlock fails ("no user object", NotFound even after recreating the uid). Only a direct DB delete fixes it.
+- Trick: look at lock, reservation or claim features. Ask: who can take it, can it expire, can the owner or admin override, what happens if the holder is deleted. Test every recovery path.
+- Method: a self-contained repro zip (setup, attack, verify scripts) plus a wire trace. Walks each recovery path in order.
+
+## 82. #3674940 Nextcloud groupfolders: API-only delegated admin adds any group to any Team Folder (Medium, Improper Access Control)
+- Bug: `POST /apps/groupfolders/folders/{id}/groups` does not check that the delegated admin manages that folder. IDs are sequential, so loop 1..100 and add the attacker's group to every folder.
+- Trick: delegated or limited admin roles are weak spots. Test every admin endpoint with the lowest delegated role. Predictable auto-increment IDs make mass exploitation easy.
+- Method: single-folder steps, then mass-exploit loop, then a login as a group member to prove access.
+
+## 83. #3610332 Nextcloud approval: omit `etag` to bypass the file-freshness check (Medium, Business Logic)
+- Bug: backend only enforces the etag check when the parameter is present and non-empty. Remove `etag` from the approve request and the approver approves a file changed after review.
+- Trick: for any "check only if param provided" validation, delete the parameter, send empty, null, or an array. Also test the same on reject.
+- Method: Burp edit of the approve PUT, after the file was modified by the requester, with screenshots in each step.
+
+## 84. #3599383 Nextcloud Deck: config API writes board-scoped keys for boards you do not own (Medium, Improper Access Control)
+- Bug: `POST /config/board:28:notify-due` stores a preference for another user's board. The API trusts the `board:<id>:<key>` key without checking board access.
+- Trick: generic key-value config endpoints that embed an object ID in the key. Test with IDs you do not own.
+- Method: show the DB row in `oc_preferences`. Impact is modest (integrity of preferences), so the report is honest about being future-facing.
+
+## 85. #3533697 Nextcloud Collectives: public edit link creates pages despite "Admins only" (Low, Improper Access Control)
+- Bug: UI honors the collective's admins-only setting for public share links, but the backend page-create API (`/p/collectives/<token>/pages/<parentId>`) does not.
+- Trick: UI versus API enforcement gap. Set the strictest settings, then call the API directly from the lowest-privilege context (public link). Check every verb: create, move, delete, restore.
+- Method: states how it differs from a nearby report (#3530164), a dedupe habit worth copying.
+
+## 86. #3522157 DuckDuckGo: SSRF-like proxy via `start.duckduckgo.com/audio/?u=` with `@` bypass (Medium, SSRF)
+- Bug: `/audio/?u=https://audio.wordnik.com@raw.githubusercontent.com/...` passes an allowlist that only checks the beginning of the URL. Userinfo makes the real host different. The server fetches it and serves attacker content from a duckduckgo.com origin (hosting an XSS-capable SVG).
+- Trick: allowlisted URL-fetch proxy: `allowed.host@evil.host`, `allowed.host.evil.host`, `evil.host#allowed.host`, encoded `%2f`. Check Content-Type of the returned file; same-origin hosting of SVG or HTML becomes XSS.
+- Method: Interactsh callback to prove server-side fetch. The write-up is generic, impact claims are thin.
+
+## 87. #3506873 Nextcloud Photos: shared smart album uses the viewer's source folders on the owner's files (Medium, Improper Access Control)
+- Bug: `FiltersManager` reads `photosSourceFolders` from the viewer's config but searches the album owner's folder. A viewer who configures `/` or extra folders widens what the owner's shared album shows. `validatePath` allows `/`.
+- Trick: look for code where the wrong user context is used for config versus data (viewer vs owner). Permissive config values such as root `/`.
+- Method: code excerpts with file and line, then the attack flow. Cut off in the flow. Claimed severity (High) is above what was assigned (Medium).
+
+## 88. #3484601 Nextcloud Circles: membership details returned for any circle and user ID (Low, IDOR)
+- Bug: `MembershipService::getMembership()` has no authorization check. The `link()` endpoint returns membership level, inheritance path and circle details for any `circleId` and `singleId`.
+- Trick: trace controller to service to DB query for a missing permission check. Look for `@NoAdminRequired` endpoints that accept two IDs.
+- Method: code walk through three layers. Cut off at the route.
+
+## 89. #3303283 Nextcloud Circles: unauthenticated blind SSRF during signature verification (Medium, SSRF)
+- Bug: public endpoints `POST /apps/circles/event/` and `/incoming/` fetch the attacker-supplied `keyId` URL to get the public key before trust is established. Circles' HTTP client is configured to allow local and private addresses, bypassing core SSRF protections.
+- Trick: ActivityPub and HTTP-signature flows fetch the key from a URL in the signature header. Whenever a signature check fetches an attacker-provided keyId, it is SSRF before auth.
+- Method: map routes, call chain and the config line that allows local addresses. Blind, so use an out-of-band callback. Cut off.
+
+## 90. #3301553 Nextcloud files_lock: cross-user lock and unlock via absolute DAV path (Medium, Improper Authentication)
+- Bug: `getFileFromAbsoluteUri()` resolves `files/<userId>/path` from the request URI without comparing `<userId>` to the session user. Any user can lock or unlock another user's files, and the response discloses lock tokens that let them remove other users' client locks.
+- Trick: in DAV and file APIs, change the `<userId>` segment in the path, and test custom headers (`X-User-Lock`) that route to plugin code outside normal ACL checks.
+- Method: code excerpts with permalinks to commit. Cut off.

@@ -1,0 +1,55 @@
+# HackerOne Hacktivity web-app notes, batch 32 (reports 311 to 320)
+
+Source: public disclosed reports, disclosed Jul 17 to Aug 14 2025. I read the first ~1,100 characters of each body. Payloads, tokens, keys and cookies are left out on purpose. Cut-off reports are marked.
+
+---
+
+## 311. #1848940 Shopify Linkpop: cache poisoning of Amazon product links through `/../` in the URL (Low, Cache Poisoning)
+- Bug: a fix stopped redirects to other domains, but the regex still accepts an Amazon product URL with a `/../` segment. The cache key is the victim product's ID, and the content is the attacker's product.
+- Trick: path tricks after a domain allowlist fix. The cache is keyed on a different part of the URL than the one fetched. Test with two fresh IDs that are not cached yet (a fast response means it is cached).
+- Method: add the crafted link in one account, then add the plain victim product link in another account and see the attacker's product. Impact: a spoofed product on someone's page.
+
+## 312. #3287060 WakaTime: double clickjacking on the OAuth consent page (Medium, Secure Design)
+- Bug: the consent page can be clicked through a timing trick. A page opens a new window with a "double click" button placed over the real Authorize button, then the main tab goes to the consent URL, and the second click lands on Authorize. Frame blocking headers do not help since no frame is used.
+- Trick: double clickjacking: the first click closes the attacker's window, the second click hits the page below. Defense: require a gesture delay or user interaction checks on consent pages (the report-style fix is to disable buttons until a real mouse move).
+- Method: register an OAuth app, build the two pages, capture the code at the redirect, trade it for a token. Video proof. Needs the victim logged in.
+
+## 313. #3279508 WakaTime: private leaderboards show the private email of members (Medium, Information Disclosure)
+- Bug: once an invited user joins, their private email shows up in leaderboard data for the creator and other members.
+- Trick: look at JSON for list and board views. Fields hidden by the UI settings may still be sent in API data.
+- Method: create a board, invite another user, join, read the page. Real-world use is email harvesting through baited invites. Screenshots in the original.
+
+## 314. #3175695 Mozilla AMO (allizom): "Links are forbidden" bio rule bypassed with a protocol-relative link (Low, Improper Input Validation)
+- Bug: an `<a href="//host">` passes the filter, which probably blocks `http://` and `https://` only.
+- Trick: `//host` is a full external link. The same idea as redirect bypasses (#181). Try `//`, `\\`, `javascript:` variants, and uppercase schemes.
+- Method: edit the profile biography, save, click. Impact: phishing link on a trusted domain. Related: #160.
+
+## 315. #2995025 Mozilla VPN clients: file write with path traversal through the inspector `live_reload` command (High, Path Traversal)
+- Bug: a developer feature downloads a file from a URL and writes it into a temp folder using the file name from the URL path, with no cleaning. A name with parent folder parts writes elsewhere. The local WebSocket server accepts commands from any web page.
+- Trick: local WebSocket servers on localhost are reachable from web pages (no origin check). A web page can send commands. Chain: web page, local socket, download, arbitrary file write, then code execution by replacing a DLL.
+- Method: turn on developer mode (click the Help title six times, use staging servers), open an HTML page that sends the command with a traversal path to an attacker HTTP server. Tested on Windows. Needs developer mode on. Cut off.
+
+## 316. #3255707 Node.js: Windows device names still allow traversal in UNC paths after CVE-2025-27210 (High rated, Informative)
+- Bug: `path.join` on a UNC base path with `CON:../../x` drops the device name and walks up out of the base folder. The patch only covered plain paths.
+- Trick: a patch for one path shape may not cover another (UNC, drive-relative, device paths). Run the old PoC against each shape.
+- Method: two lines of Node code with the output compared with what it should be. Informative: Node treats `path` functions as string tools and says apps must check paths themselves.
+
+## 317. #1148364 GitLab: group-level OAuth app can be made "trusted", skipping the consent screen, to mint tokens for any user (High, Improper Authentication)
+- Bug: the `trusted` flag is meant for instance admins, but a group owner can set it by adding a duplicate parameter to the save request. Trusted apps skip the authorization screen, so a link or an image tag gets a code for the logged-in victim with `api` scope.
+- Trick: mass assignment through a second copy of the parameter (the later value wins). Then use the missing consent as a CSRF to get a code.
+- Method: create a group app, edit and intercept Save to append the flag, send the authorization URL to the victim, read the code at the redirect, trade for a token. Cookies and secrets in the original are not copied. Old report.
+
+## 318. #2831902 Remitly: zero-click account takeover through the password reset start endpoint (Critical, Improper Access Control)
+- Bug: the reset start call returns a JWT and an analytics cookie with the user's email and IDs. The report says swapping these values from the victim's reset into the attacker's OTP step lets the attacker reset the victim's password. The attacker starts a reset for both accounts and mixes their session data.
+- Trick: look for session data that the client sends back at the OTP step that is not bound to the OTP itself (a mix-and-match attack between two flows).
+- Method: two parallel reset flows, capture the response of the start endpoint that carries the JWT (there are two with the same name, and only one has it), swap values before confirming. Video proof. The victim's token must be obtainable in the first place, which is the weak point. Cut off.
+
+## 319. #2923061 1Password: API key in a public JavaScript bundle on the developer docs site (None, Not Applicable)
+- Bug: a key sits in the site's main JS file.
+- Trick: grep bundles for keys. Check what the key can do (the key may be a public client key for search or analytics).
+- Method: open the file and find the string. Not Applicable: no proof it gives any access, and docs sites commonly embed public search keys. Always test the key's scope before reporting, and name the vendor and key type.
+
+## 320. #3185205 MainWP: reflected XSS in the Cost Tracker notes field (Low, Reflected XSS)
+- Bug: text in the Notes field is printed back unescaped after saving, in the same session.
+- Trick: another field in a plugin with many forms. Test every text input on the save and the next page.
+- Method: enter markup in Notes, save. Low: only the user's own session, no stored data. The report itself says it is not directly exploitable against others.

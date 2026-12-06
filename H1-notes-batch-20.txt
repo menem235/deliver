@@ -1,0 +1,53 @@
+# HackerOne Hacktivity web-app notes, batch 20 (reports 191 to 200)
+
+Source: public disclosed reports, disclosed Jan 12 to Jan 18 2026. I read the first ~1,800 characters of each body (most reports are short). Hosts are redacted for the DoD reports. No credentials or payload strings beyond short generic ones are copied.
+
+---
+
+## 191. #2119892 Pixiv (Sketch): clickjacking on `/draw` (Low, UI Redressing)
+- Bug: the draw page can be framed by other sites, so a fake page can overlay it to capture clicks and typing.
+- Trick: test a page with a frame test page (X-Frame-Options or frame-ancestors missing).
+- Method: link to an external PoC repo and screenshots. The "account takeover" in the title is a stretch. Low severity is right: it needs a sensitive action reachable by one click on the framed page.
+
+## 192. #3427370 AWS VDP: Amazon Q Developer CLI runs commands from a repo's `.amazonq/mcp.json` (None, Informative)
+- Bug: `q chat` loads MCP server definitions from the working directory and starts the configured command with no prompt.
+- Trick: "config in the repo" attacks. Any tool that reads project-level config and runs commands from it is a target (like `.vscode/tasks.json`, `.envrc`).
+- Method: a malicious repo, victim clones and runs `q chat` inside it. Informative: likely closed as a known workspace-trust design (the user chose to run it in an untrusted folder). Payload hidden in the original.
+
+## 193. #2388183 Nextcloud Deck: clone board skips the "limit board creation" group rule (None, resolved)
+- Bug: the settings block "Add board" and direct create calls (403), but `POST /apps/deck/boards/{id}/clone` has no such check.
+- Trick: when a restriction exists on "create", test every other path that creates the same object: clone, import, copy, duplicate, restore, template.
+- Method: two groups and a user, clone the personal board, rename.
+
+## 194. #3443563 Nextcloud (Roundcube): CSS character escapes bypass the style sanitizer (Medium, Information Disclosure)
+- Bug: a CSS escape for `&` followed by `quot;` becomes `&quot;` after the sanitizer's decode step, which closes a string and lets `url()` through, so the mail loads a remote image.
+- Trick: use CSS escapes (`\0026`) to produce characters that later layers treat as HTML entities. A parser mismatch between CSS and HTML layers. Cleaner than #162 as it needs no body attribute.
+- Method: one `<div style=...>` mail, open in HTML mode, see the request. Impact: reveals reader IP and user agent. Related: #161, #162.
+
+## 195. #3437836 Dept of Defense: reflected XSS in a URL parameter (Medium, Reflected XSS)
+- Bug: a value from the GET query goes into a page attribute without encoding. The payload breaks out of an attribute with `">` and adds an image with an error handler.
+- Trick: URL-encoded spaces to avoid spaces in the injected tag. Host is redacted.
+- Method: open the link. Short report, no further detail.
+
+## 196. #3354494 Dept of Defense: reflected XSS in a URL (Medium, Reflected XSS)
+- Same class as #195 on another DoD site. The payload is a misspelled `image` tag with an `onerror` handler, which browsers still map to `img`.
+- Trick: `<image src=1 onerror=...>` bypasses simple filters that only look for `<img`.
+
+## 197. #3351408 Dept of Defense: reflected XSS in a URL (Medium, Reflected XSS)
+- Same class, a third site from the same researcher (a DoD responsible-drinking campaign site). Payload and link are redacted.
+- Caveat for study: these three reports show a repeatable way to work, find a URL parameter, test one payload, repeat across the program's wildcard assets.
+
+## 198. #3346375 Dept of Defense: public CDN bucket listing with XML metadata and ETags (Low, Information Disclosure)
+- Bug: a CDN URL returns the raw S3-style list (key, size, date, ETag), though the files are protected.
+- Trick: open the root of CDN and bucket hostnames and look for `ListBucketResult`. ETag of single-part uploads is the MD5 of the file, usable as a fingerprint.
+- Method: just visit the URL. Value is recon only, so Low.
+
+## 199. #3328408 Dept of Defense: exposed `wp-config.php` copy on a National Guard site (High, Information Disclosure)
+- Bug: a backup or copy of the WordPress config is served as text, with the database host and password and the WordPress keys.
+- Trick: official sites sometimes have a duplicate host on a cloud domain (azurewebsites.us). Try `wp-config.php.bak`, `.old`, `~`, `.txt`, `.save` on those. Do not log in with the credentials.
+- Method: open the link, note the DB host field. Secrets are not copied here.
+
+## 200. #3324823 Dept of Defense: account takeover through an unverified email change and sessions that stay valid (High, Secure Design)
+- Bug: an account (made with Google sign-in) can change its email to any address with no verification. When the real owner later registers with that address, the attacker's old session maps to that account, and logging in again still lands in the victim's account.
+- Trick: "pre-account takeover" class. Claim an email before the victim does and see how the system merges identities. Related to #153 (pending-account activation).
+- Method: seven steps with two accounts, one email. The cause is that the identity key is the email and it is not verified at change time.

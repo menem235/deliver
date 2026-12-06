@@ -1,0 +1,55 @@
+# HackerOne Hacktivity web-app notes, batch 17 (reports 161 to 170)
+
+Source: public disclosed reports, disclosed Apr 10 to Apr 20 2026. I read the first ~2,800 characters of each body. Cut-off reports are marked. No tokens, cookies or session values from the originals are copied.
+
+---
+
+## 161. #3590586 Nextcloud (Roundcube): `position: fixed !important` bypasses the CSS sanitizer (Medium, Resource Injection)
+- Bug: `sanitize_css_block()` rewrites `position: fixed` to `absolute` only when the whole value equals "fixed". With `!important` appended, the check fails, and token validation passes both parts, so the fixed value survives.
+- Trick: when a sanitizer compares a whole value, add a suffix it does not expect (`!important`, extra spaces, comments, vendor prefixes).
+- Method: HTML email with a `<style>` overlay (z-index high, full viewport) posing as "Session expired" with a link to a login page. Works in the preview iframe and when the mail opens in its own window. Impact is phishing only.
+
+## 162. #3590583 Nextcloud (Roundcube): unquoted `<body background>` injects CSS and bypasses remote image blocking (Medium, Resource Injection)
+- Bug: the `background` attribute value goes into `url(VALUE)` unquoted. A `data:image` URI containing `)` closes `url()` and adds new CSS properties in the inline style, which skips the URL callback that normally blocks remote loads.
+- Trick: find places where a sanitized value is later re-embedded in a different context (attribute to CSS) without quoting. Closing punctuation lets you add new declarations.
+- Method: send mail with a crafted `background`, open with "Block remote images" on, and watch the attacker server log. Impact: open tracking.
+
+## 163. #3594137 Nextcloud (Roundcube): stored XSS through attachment display, exploited with cookie tossing (Medium, Stored XSS)
+- Bug: the compose attachment preview serves an uploaded HTML file inline without a restrictive CSP, so script runs in the mail origin.
+- Trick: SameSite does not stop it, because an attacker on any sibling subdomain can set cookies for the parent domain (cookie tossing). The attacker sets their own session and attachment ID for the victim and sends the victim to the display URL. This turns a "self-XSS" into a real one.
+- Method: local setup with two hostnames via the hosts file, a Python PoC that uploads the HTML file and prints console JS to run from the second origin. Cut off.
+
+## 164. #3287208 HackerOne: GraphQL alias batching on `verifyAccountRecoveryPhoneNumber` causes slow responses (None, resolved)
+- Bug: no limit on aliases per request, and each alias costs ~8 seconds server-side, so one request multiplies the time.
+- Trick: repeat one expensive mutation under many aliases (`a1:`, `a2:`) in a single request.
+- Method: time the response with 1, 2, 3 aliases and show linear growth. Caveat: severity None, so no real bounty effect. Showing the delay is mostly the verification call to a third party is likely why.
+
+## 165. #3168691 HackerOne: leftover malicious download links on user profiles (Medium, Improper Input Validation)
+- Bug: custom social links on profiles (GitHub button) were set to raw file URLs (`.zip`), so a click downloads a file with no warning. Earlier fixes (#2619438, #2483422) did not clean existing profiles.
+- Trick: after a fix, check old data. Fixes to input validation often leave stored values behind.
+- Method: two example profiles. Cut off in the suggestions. Caveat: impact depends on a user clicking a link on a trusted domain.
+
+## 166. #3591725 AWS VDP: SQLi detection bypass in AWS WAF managed SQLi rule set (None, Informative)
+- Bug: mutated SQL (boolean operator variants, arithmetic truth expressions) is not matched by the WAF rules but still runs in MySQL.
+- Trick: grammar-aware mutation engine to generate syntactically valid variants, compared against a plain `OR 1=1--` that is blocked (403).
+- Method: default rules, a deliberately vulnerable backend with multi-statement execution on. Cut off. Informative: WAF bypasses are usually out of scope as the backend bug is the issue, and payload details are redacted here.
+
+## 167. #3608199 Basecamp (Fizzy): DOM XSS in import filename preview gives one-click account takeover (High, DOM XSS)
+- Bug: the import page puts the chosen file name into `innerHTML`. A crafted `.zip` name becomes live HTML inside the authenticated form, which holds a valid CSRF token. The injected submit button with a custom `formaction` becomes an authenticated request gadget.
+- Trick: filename-as-HTML. The victim must pick or be given a file with that name, so it is one click plus file. Use `formaction` or `form` attributes to reuse an existing form and token.
+- Method: chain to takeover: change email to attacker, mail the confirmation link, redeem it, get a new session. Also shows PAT creation and account deletion. Full scripts were in an attached zip. Cut off.
+
+## 168. #3543475 Basecamp (Fizzy): cross-tenant ActionText reference resolution in the import flow (Low, Improper Access Control)
+- Bug: during import, attacker-supplied `gid` values are turned into signed references by looking the record up globally, with no tenant check (the export path does have one). A reference to another account's record then resolves and shows its text.
+- Trick: compare export and import code for a missing ownership check. Craft a GlobalID for a record in another tenant.
+- Method: two standalone scripts that run the real code and print the victim's text. Rated Low because it needs a guessable or known record ID. Cut off.
+
+## 169. #3382343 Nextcloud: out-of-office API lets any user read others' absence data (Medium, IDOR)
+- Bug: `/ocs/v2.php/apps/dav/api/v1/outOfOffice/{userId}` and `/now` have `NoAdminRequired` and no check that the caller is that user. Returns dates, message, replacement contact.
+- Trick: swap `userId` in the path with another user's name with an app password of a normal user.
+- Method: two Docker users, set data for Alice, read it as Bob. Closed as Informative. Likely because Nextcloud treats user IDs as discoverable and shared-user data as visible by design in the DAV app. Cut off.
+
+## 170. #3325582 Mozilla Pontoon: any user can delete others' personal access tokens (Low, Improper Access Control)
+- Bug: `POST /delete-token/{token_id}/` does not check that the token belongs to the caller. Token IDs are sequential numbers.
+- Trick: new feature endpoints with numeric IDs are good IDOR targets. Create a token as the victim, note the ID, delete it from the attacker session.
+- Method: staging site, two accounts, two requests. Cut off. Low because it only removes a token (denial, no read).

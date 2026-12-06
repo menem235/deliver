@@ -1,0 +1,54 @@
+# HackerOne Hacktivity web-app notes, batch 40 (reports 391 to 400)
+
+Source: public disclosed reports, disclosed Feb 12 to Feb 24 2025. I read the first ~800 characters of each body. Payloads, tokens, hashes, cookies and personal data are left out on purpose. Cut-off reports are marked.
+
+---
+
+## 391. #2967634 Reddit: exposed proxy reaches internal domains (High, Improper Access Control)
+- Bug: a proxy on a cloud IP and high port answers requests for internal hostnames when the Host header is set to one of them. The host (an employee-only domain) was found in public certificate search and in the company's code on GitHub.
+- Trick: find internal domain names through certificate transparency and code search, then test them against stray IPs and ports with a Host header.
+- Method: one curl with TLS checks off and a changed Host header. Hosts redacted in the disclosure.
+
+## 392. #2765259 MTN Group: Laravel debug mode on, with the Ignition solution endpoint open (Medium, Information Disclosure)
+- Bug: the error page tool is reachable without login. It is the entry point of a known remote code execution chain (CVE-2021-3129).
+- Trick: a debug error page is the signal. The report explains the log-poisoning chain in detail, using PHP stream filters to write into the framework log. Payloads left out.
+- Caveat: rated Medium, which suggests the program only confirmed the exposure. Cut off.
+
+## 393. #3003716 WakaTime: private email shown when you invite a user by ID (Medium, Information Disclosure)
+- Bug: the bulk invite call takes a user ID and the response or UI shows the invited user's email, even when they set it to private.
+- Trick: look at the places where one object is shown through another feature (invites, mentions, sharing) because they often skip the privacy flag. Related: #366.
+- Method: POST with the victim's ID to the organization's people endpoint.
+
+## 394. #2450685 MTN Group: WordPress REST users endpoint leaks admin emails, rated "admin takeover" (Critical, Privilege Escalation)
+- Bug: `wp-json/wp/v2/users/N` lists author data without login, including an email. The report adds a CORS claim with a cross-site page script.
+- Trick: ID enumeration on the users route. Then use the address for password reset or guessing.
+- Caveat: the CORS text is copied from another site (it names a different vendor), and the real proven bug is the author disclosure. A critical rating is high for that. Treat the title as overstated.
+
+## 395. #2309291 MTN Group: Skype for Business server missing patches, CVE-2023-41763 (High, Command Injection)
+- Bug: the report names a version-based finding on a meeting web page. The "proof" is a base64 URL parameter with a test string and a callback.
+- Caveat: weak evidence. A scanner-style version claim plus a parameter that looks like it fetches a URL. No sign that code ran. It was marked resolved.
+
+## 396. #2376909 Nextcloud (richdocuments): file names in protected shares can be checked, and empty files created (Low, Information Disclosure)
+- Bug: the create-document controller works with a share token and does not check that the share is writable, upload-only or has a password. Replies differ when a name exists ("already exists"), so names can be tested. It also creates empty files with chosen names.
+- Trick: read open-source controllers and compare the checks to the share permission model. The code excerpt shows no permission check before the node lookup.
+- Method: make a file-drop share with password, call the create route with its token and a guessed name.
+
+## 397. #2610478 MTN Group: phpinfo page open (Medium, Secure Design)
+- Bug: a `phpinfo` page under a dashboard folder shows server details (OS, PHP settings, extensions, environment).
+- Trick: directory brute forcing with Intruder to find the file. A Windows Server 2012 R2 host shown on the page.
+- Caveat: information leak only. Often Low elsewhere.
+
+## 398. #2778350 MTN Group: Cisco IOS XE web UI authentication bypass (Critical, Command Injection)
+- Bug: a known 2023 flaw in the router web UI path handling lets an unauthenticated user reach a management endpoint and run CLI commands, then add a privileged user. The report ran a public exploit script and displayed the device configuration, which contained password hashes (not copied here).
+- Trick: asset discovery by searching for the company's network names on a search engine for devices, then using a public check script.
+- Caveat: the proof went beyond a version check to reading a live config, which many programs treat as over the line. The report lists no write test. Host and CVE redacted.
+
+## 399. #2950536 Dept of Defense: IDOR clones any applicant attachment in a Salesforce portal (Critical, Improper Access Control)
+- Bug: a custom Apex controller action (clone attachment) accepts any Attachment ID and links the copy to the caller's own record. Then the file download servlet gives the file. IDs are predictable.
+- Trick: Salesforce Aura apps. Call custom controller actions directly with the Aura token. Salesforce IDs are sequential, so they can be generated.
+- Caveat: the reporter notes they opened one confidential record by accident and asked for it to be removed. Good practice: stop and say so. Host redacted.
+
+## 400. #2682079 Dept of Defense: public Google Sheet with student leave data that anyone can edit (Medium, Improper Access Control)
+- Bug: a sheet linked from a government site is open to anyone with the link, with edit rights, and holds personal leave dates.
+- Trick: search the site for links to docs.google.com. Search for "spreadsheets" on the page, as the report says.
+- Method: follow the link without logging in. Personal data not copied here.

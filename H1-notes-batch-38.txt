@@ -1,0 +1,49 @@
+# HackerOne Hacktivity web-app notes, batch 38 (reports 371 to 380)
+
+Source: public disclosed reports, disclosed Mar 27 to Apr 27 2025. I read the first ~800 characters of each body. Payloads, tokens, cookies and leaked data are left out on purpose. Cut-off reports are marked.
+
+---
+
+## 371. #3082917 Rails (via IBB): session cookie sent on public cached file responses (High, Information Disclosure)
+- Bug: Active Storage serves files with a `Set-Cookie` header and also `Cache-Control: public`. A shared cache can store the response with the cookie, and the next visitor gets the first user's session.
+- Trick: look at framework response headers on cacheable routes for cookies. It needs a caching proxy in front, so the impact depends on deployment.
+- Method: the entry is a short summary that points to the original report and the advisory.
+
+## 372. #3031518 Apache Tomcat (via IBB): remote code execution through partial PUT on the default servlet, CVE-2025-24813 (High, Deserialization)
+- Bug: with writes enabled on the default servlet, partial PUT enabled, file-based session storage in the default place, and a gadget library on the class path, an uploaded file can become a session file that gets deserialized.
+- Trick: chain of four conditions. Partial PUT writes a temporary file under a name tied to the session store, so the path is predictable.
+- Caveat: the first condition is off by default, which limits the real exposure. The report is a summary with screenshots of the vendor emails.
+
+## 373. #3103755 Dust: Builder role can list, create and overwrite secrets (High, Improper Access Control)
+- Bug: the secrets endpoint allows a Builder to list names and to create a secret with an existing name, which replaces its value silently.
+- Trick: check each role against every verb (GET, POST) of one endpoint. The value is hidden, but names are shown and the overwrite works without reading the value.
+- Method: two requests with a Builder session. Related: #360, #365, #374, #375, same program, same weakness (role checks missing server side).
+
+## 374. #3101986 Dust: member adds documents to a restricted folder (Medium, Improper Access Control)
+- Bug: the add button looks disabled for members but works, and the server accepts the upload.
+- Trick: disabled controls in the UI are only cosmetic. Click them or call their request directly.
+- Method: admin and member accounts, member adds documents through "add multiple documents". The report labels it IDOR, but it is a missing role check.
+
+## 375. #3101858 Dust: member creates tables in a restricted data space (Medium, Improper Access Control)
+- Same pattern as #374: a visually disabled "Add Data" button still works and a table is saved. Server-side role checks are missing.
+
+## 376. #3091909 WakaTime: credentials from a Telegram bot (None, Information Disclosure)
+- Bug: the reporter found a bot that lists user emails and passwords for the domain. Source and validity are unknown; they did not test any of them.
+- Caveat: rated None. Credential dumps from third parties are not a flaw of the target. The content is not copied here. Same program as #377.
+
+## 377. #3090641 WakaTime: credential lists from Telegram groups (None, Information Disclosure)
+- Same class as #376 with attached files. Text mixes up the cause (it says "poor encryption") with the source (a dump collected over time). Not a vulnerability in the application. Resolved with no severity.
+
+## 378. #3068485 Lichess: website reachable by its IP address (Critical claimed, None) INFORMATIVE
+- Bug: the main site loads at the server IP.
+- Caveat: Informative. This is normal behavior. The claimed impact (missing HSTS, CSP) has no demonstration.
+
+## 379. #3000510 HackerOne: report `.json` endpoint leaks private reporter fields when a reporter summary is present (Critical, Information Disclosure)
+- Bug: adding `.json` to a disclosed report URL returned the reporter's private account fields, such as contact data and internal secrets, not only the public report. Not copied here.
+- Trick: append `.json` (or `.xml`) to public pages to see the raw serializer output. Check what the page hides and the JSON does not.
+- Method: one GET on any disclosed report that has a reporter summary. Resolved as critical. A good example of a common bug class: a serializer that includes a full user object.
+
+## 380. #2279572 Shopify (pitchfork + Rack 3): response header injection and XSS (Low, HTTP Response Splitting)
+- Bug: the Ruby server writes header values with a newline as they are when Rack 3 gives an array. So a newline in a redirect target or cookie value adds headers or a body.
+- Trick: read the server's response writer for places where values are not checked for line breaks. A lone carriage return is blocked by nginx in front, but a newline is not.
+- Method: local setup with nginx as proxy, an app that returns a Location header with a newline, a browser shows the extra cookie and injected body. Low because it needs the app to put user input in a header.

@@ -1,0 +1,50 @@
+# HackerOne Hacktivity web-app notes, batch 45 (reports 441 to 450)
+
+Source: public disclosed reports, disclosed Dec 18 to Dec 24 2024. I read the first ~750 characters of each body. Payloads, tokens and personal data are left out on purpose. Cut-off reports are marked.
+
+---
+
+## 441. #2632876 HackerOne: former members and report participants can see private program details (Low, Improper Access Control)
+- Bug: a `/:handle/hacker_demand` page, meant for program goals, shows the policy page content of a private program to any signed-in user. That includes the introduction, contact email, highlights, top hackers and settings in the GraphQL reply. This works for report participants, ex-reporters and ex-staff, who should have lost access.
+- Trick: look for secondary pages of the same object (goals, demand, settings) that skip the visibility check the main page has. The main page returns 404, so try sibling routes.
+- Method: as a report participant, open the main handle (404), then the demand path, then click the section buttons. The report admits that the leak is for any user, and focuses on those three roles. Cut off.
+
+## 442. #2858876 Dept of Defense: profile management page reachable without authentication (High, Improper Authentication)
+- Bug: after cancelling the client certificate prompt and accepting a banner, the login button leads straight to a dashboard that shows name, email and a 10 digit ID, with an update function.
+- Trick: cancel the certificate prompt to see what happens (some sites fall back to a no-cert page). Try the same on every login page that expects smart-card auth.
+- Method: five clicks. Personal data not copied.
+
+## 443. #2778412 Dept of Defense: reflected XSS through the URI, CVE-2018-1000129 (Medium, Reflected XSS)
+- Bug: an old Jolokia (JMX over HTTP) version reflects the path into the response, and the `mimeType` parameter makes the response HTML.
+- Trick: match the technology to its CVE list, then reuse the CVE's known PoC shape. The `mimeType=text/html` parameter is what turns reflected text into a page.
+- Method: three links on one host that only differ in what the script shows. Host redacted.
+
+## 444. #2741110 Dept of Defense: reflected XSS in a view parameter (Medium, Reflected XSS)
+- Bug: the `view` parameter is printed into an HTML attribute. A closing quote, then an autofocus and focus event handler, runs the code with no click.
+- Trick: attribute injection with an event handler that fires by itself (focus on load). A form feed character stands in for a space, and double encoding avoids filters. The report body is mostly a generic XSS explanation, with the real PoC at the end.
+
+## 445. #2736979 Dept of Defense: CSRF used to store an XSS payload (Medium, CSRF)
+- Bug: the saved alert form has a token in the HTML, but the report shows a form post from another site. A script payload goes into the saved search name field and runs when the alert is rendered.
+- Trick: chain a missing CSRF check with a stored field that is not escaped, so one click from a victim stores the script in their own account. Same site as #444 (the "view" injection and the video alerts).
+- Caveat: the PoC form carries a token value copied from the attacker's session. A CSRF that works must show the token is not checked, which the report does not clearly show in the part I read.
+
+## 446. #2712857 Dept of Defense: CSRF on profile edit changes the email and password (High, CSRF)
+- Bug: the profile form posts username, email and password with no token. An auto-submitting form changes the victim's email (and password), and then a password reset goes to the attacker.
+- Trick: account takeover through a change-email CSRF. It does not need the current password. The sign-up has no email check either (the account works before verification).
+- Method: register a test account, intercept the edit request, build the auto-submit page. Same as #447 on another host.
+
+## 447. #2699029 Dept of Defense: same CSRF as #446 on another host (High, CSRF)
+- Same steps and the same PoC form, on a sister site that runs the same software. Lesson: when a template-based site has a bug, test all sites on the same platform. The program accepted both.
+
+## 448. #2697588 Dept of Defense: CSRF deletes a media album with a GET request (Medium, CSRF)
+- Bug: `GET /mediagallery/delete/id/{id}` deletes the album with no token. A link or image on any page is enough.
+- Trick: destructive actions behind GET. Look at every link in "my content" pages for verbs like delete, remove, disable. Related: #329.
+- Method: create an album in a test account, replay the delete from a form on another site. This one is on another subdomain than #450. The reporter refers to #450 as the earlier report.
+
+## 449. #2652603 Dept of Defense: CSRF on security questions, then password reset (High, CSRF)
+- Bug: the update security questions request has no CSRF check. Password reset uses the security questions as proof. So one click sets the answers to values the attacker knows, and then the attacker resets the password.
+- Trick: chain two weak links: a state-changing request without a token, then a recovery flow that trusts the changed state. Related: #446.
+- Method: save new answers from an auto-submitting form, then run reset with the known answers. Video PoC attached. Cut off.
+
+## 450. #2652190 Dept of Defense: CSRF deletes an album with a GET request (Medium, CSRF)
+- Same bug as #448, the first report (on the main host). Includes a video and an HTML form PoC that replaces the album ID.

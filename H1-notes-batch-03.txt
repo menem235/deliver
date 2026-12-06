@@ -1,0 +1,92 @@
+# HackerOne Hacktivity web-app notes, batch 03 (reports 21 to 30)
+
+Batch 02 (reports 11 to 20) was skipped: the model provider's safety filter blocked reading it.
+Source: public disclosed reports, disclosed Nov 11 to Nov 18 2026. I read the first ~2,800 characters of each body. Cut-off reports are marked. Redacted parts are unreadable.
+
+---
+
+## 21. #4191812 Essity (Tork): unauthenticated local file read via ABCpdf HTML-to-PDF (High, Path Traversal)
+- Bug: anonymous ASMX `PdfService.asmx` renders attacker HTML with an old ABCpdf/Gecko 21 engine. An `<iframe src="file:///C:/Windows/win.ini">` is loaded and embedded in the returned PDF. `file:///C:/`, `D:/`, `E:/` give directory listings.
+- Trick: any "generate PDF / invoice / brochure" endpoint that takes HTML fields: try `<iframe>`, `<img>`, `<link>`, `<object>` with `file:///`, `http://169.254.169.254/`, internal hosts.
+- Trick: fingerprint the renderer from the PDF itself (Producer, version marker, request User-Agent). An old engine UA (Gecko 21, 2013) means old behavior.
+- Trick: the response is JSON with a base64 PDF. Decode, then run `pdftotext` to show the file content.
+- Trick: ASMX endpoints are often unauthenticated. Same asset family as batch 01 #3794259.
+- Proof style: a harmless file (`win.ini`) plus the program research header.
+- The report was cut off; I did not read the rest.
+
+## 22. #4117330 Weblate: anonymous suggestion IP address visible through the Change API (Low, Info Disclosure)
+- Bug: IP of an anonymous translation suggestion is stored in `Change.details.ip_address` and returned by the Change API to a read-only authenticated user, though the change-history page does not show it.
+- Trick: compare API output with the UI for the same object. APIs often serialize fields the UI hides (IP, email, internal IDs, details JSON).
+- Method: local test with synthetic data, pinned commit, a read-only account with permission assertions. No live server touched.
+- The report was cut off; I did not read the rest.
+
+## 23. #4081135 Weblate: privilege escalation through role restoration in project backup import (Critical)
+- Bug: restoring a project backup recreates teams and `group.roles.set(...)` without the `assignable_to_project_team` filter that UI and API use. A second issue: `User.global_permissions` ignores `Group.defining_project`, so a global-permission role works site-wide. A low-privilege user who may import backups edits `weblate-backup.json`, adds a team with themselves as member and a global role (e.g. "Add new projects"), and imports it.
+- Trick: import, restore, and migration features trust the file. Unzip it, edit the JSON (teams, roles, owner, permissions, paths), re-zip, import.
+- Trick: look for validation that exists in the UI/API layer but not in the import path (same model, different code path).
+- Trick: chain two small flaws (missing filter plus project-scope not honored) to get a Critical.
+- The report was cut off; I did not read the rest.
+
+## 24. #3966160 Arc Network (public testnet RPC): unauthenticated node kill and resource exhaustion through custom JS tracers (High, DoS)
+- Bug: `debug_traceCall` / `debug_traceTransaction` accept custom JavaScript tracers, executed server-side in the Boa engine (via revm-inspectors `JsInspector`), with no auth, timeout, memory cap, or output limit. Vectors: parser stack overflow (abort), a Map+GC `BorrowMutError` panic in a finalizer (whole-process abort), ReDoS in the `regress` regex engine, native `toHex` over huge array lengths, uncapped response size.
+- Trick: on blockchain RPC nodes, check which debug/trace namespaces are public (`debug_*`, `trace_*`). Custom tracer JS is code execution in a sandbox that may have no limits.
+- Trick: fingerprint the engine and version (`web3_clientVersion`), build a matching local lab, find engine bugs in the lab first, then use minimal live probes.
+- Trick: cite upstream engine issues (boa-dev #5337, #4643) as root causes.
+- Honest scope: memory-safe Rust, so no native code execution. Max impact is DoS. Note that live DoS testing is risky; this author used controlled probes.
+- The report was cut off; I did not read the rest.
+
+## 25. #4175245 Basecamp: cross-account stored XSS to persistent administrator takeover (High)
+- Bug: an outside collaborator stores a message that looks like a YouTube embed but carries attacker HTML in the `content` attribute of a `bc-attachment`. When an admin opens the Edit form, the Lexxy editor normalizes the HTML and a legacy behavior fetches attacker HTML and writes it with `innerHTML`. The attacker adds a cross-origin `turbo-frame`; Turbo loads it and applies the victim page's CSP nonce to the embedded script. The script reads the CSRF token and calls the admin-grant endpoint, so the attacker becomes admin.
+- Trick: rich-text editors that normalize stored HTML on edit can turn inert content into live content (mutation-style bypass). Test what the editor does on load, not only on render.
+- Trick: Turbo/`turbo-frame` and similar frameworks can pick up CSP nonces for injected scripts. Look for frameworks that "re-nonce" or evaluate inserted scripts.
+- Trick: pick a privileged action reachable with the victim's CSRF token (grant admin) so impact is persistent.
+- Method: two test accounts, a table of before/after roles, a screen recording as primary proof, and an attacker-controlled CORS-enabled origin.
+- Precondition stated: admin opens the Edit form once.
+- The report was cut off; I did not read the rest.
+
+## 26. #4151790 Basecamp (Fizzy): public board pages cached with `Cache-Control: public`, no `Vary: Cookie`, so a signed-in response is served to everyone (Low, Info Disclosure)
+- Bug: public board pages return `public, max-age=30`. A signed-in visitor's response (user id, CSRF token, CSP nonce, timezone) is stored at the CDN under the URL alone and returned to later cookieless visitors for 30 seconds.
+- Trick: web cache deception style check: request the same URL signed-in, then without cookies, and compare `cf-cache-status` (MISS then HIT) and `age`.
+- Trick: use a control cache key that is never touched by a session, and a fresh key per run.
+- Trick: the CSP nonce reused across visitors defeats CSP. That is the interesting impact.
+- Delivered as a small bash script that prints its own verdict. Use `curl` and `grep` only.
+- The report was cut off; I did not read the rest.
+
+## 27. #4062639 Shopify: unauthenticated catalog access on a password-protected store through UCP/MCP (None, Informative)
+- Bug: `POST /api/ucp/mcp` ignores the storefront password gate. `search_catalog`, `lookup_catalog`, and `get_product` return product data to anyone.
+- Trick: new agent-facing endpoints (MCP, JSON-RPC, "agent protocol") often bypass old access gates. Compare the normal path (302 to `/password`) with the new endpoint.
+- Trick: JSON-RPC `tools/call` with `Accept: application/json, text/event-stream`. Enumerate with pagination.
+- Result was Informative with no severity, so product data on a dev store was judged low value. Lesson: show data that is actually sensitive (unpublished products, prices, inventory) to be rated.
+- The report was cut off; I did not read the rest.
+
+## 28. #4100259 WordPress core (dev build): stored XSS in the Classic block element path (severity none, resolved)
+- Bug: an Author saves an image with an entity-encoded payload in `data-wp-more`; KSES keeps `data-*`. When an Administrator edits the post in the Classic block and selects the image, the TinyMCE WordPress plugin copies the decoded value into `ResolveName`, and the modern theme inserts the name into the element-path UI as HTML. A development commit had removed `elementpath = false`, which re-enabled the sink.
+- Trick: read recent diffs in dev branches of open-source targets; a removed setting can re-enable an old sink (regression hunting).
+- Trick: `data-*` attributes survive sanitizers. Check what later JavaScript does with them.
+- Method: Docker repro pinned to the commit, steps through the Code editor then Visual editor round-trip.
+- Caveat: the issue exists only in an unreleased build and needs the admin to select the image, hence no severity.
+- The report was cut off; I did not read the rest.
+
+## 29. #3943436 Nextcloud Calendar: unauthenticated user books appointments at arbitrary times, including the past (Low, Business Logic)
+- Bug: the public booking endpoint checks that some slot exists inside the attacker's `[start, end]` window, then saves the raw `start` and `end`. The confirm endpoint repeats it. The attacker gets a confirmed event on the organizer's calendar outside working hours and in the past, bypassing the daily max and the conflict check.
+- Trick: "validate a range, store the input" bug pattern. Look for code where a validated object is discarded and the raw request value is persisted.
+- Trick: public (`@PublicPage`) endpoints with numeric timestamps: send values outside offered slots, negative values, huge windows.
+- Method: show the controller and service code lines with the root cause plus an endpoint table.
+- The report was cut off; I did not read the rest.
+
+## 30. #3863343 WordPress Playground: DOM XSS on `playground.wordpress.net` through a service-worker page (Low, DOM XSS)
+- Bug: the service worker `sw.js` answers any path ending in `/wp-includes/empty.html` under `/scope:<id>/` with a page that runs `document.write(decodeURIComponent(location.hash))`. A link with a payload in the fragment executes JavaScript on the real origin, no CSP, no server logs (the fragment never leaves the browser).
+- Trick: read the service worker source (`/sw.js`) of web apps for synthetic responses; they often contain inline scripts with hash/search sinks.
+- Trick: the arbitrary `scope:<id>` value is unvalidated. Precondition is only that the victim has loaded the site once so the service worker is registered.
+- Proof: `alert(document.domain)` on the top frame, then exfiltration of cookies and localStorage keys with Burp Collaborator (`Origin` header shows the real origin).
+- The report was cut off; I did not read the rest.
+
+---
+
+## Patterns from this batch
+1. Server-side HTML-to-PDF renderers are a recurring file-read and SSRF source. Old engines allow `file://`.
+2. Import and restore features skip checks that the UI and API enforce. Edit the archive.
+3. Rich-text editors that rewrite stored HTML on edit, plus frameworks that apply CSP nonces, can break XSS defenses.
+4. Cache headers: test signed-in versus cookieless on "public" pages and read `cf-cache-status`/`age`.
+5. New agent or protocol endpoints (MCP, tracers, debug RPC) often miss old gates and limits.
+6. Read service workers and dev-branch diffs for forgotten sinks.

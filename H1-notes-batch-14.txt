@@ -1,0 +1,54 @@
+# HackerOne Hacktivity web-app notes, batch 14 (reports 131 to 140)
+
+Source: public disclosed reports, disclosed Jun 30 to Jul 6 2026. I read the first ~2,800 characters of each body. Cut-off reports are marked. Redacted parts are unreadable. No secrets from the originals are copied.
+
+---
+
+## 131. #3839914 Essity (Crocoblock/Jet plugins): unauthenticated plugin settings write (Medium, Missing Authorization)
+- Bug: three REST routes (`jet-elements-api/v1/plugin-settings`, `jet-woo-builder-api/...`, `jet-woo-product-gallery-api/...`) save POST data into `wp_options` with no permission callback. Settings include `avaliable_widgets` (disable widgets site-wide) and third-party API keys (Maps, Mailchimp, weather, Instagram).
+- Trick: list `/wp-json/` namespaces, find `plugin-settings` style routes, and POST. Use invalid JSON to prove the handler parses input (400), then valid data to see "Settings have been saved".
+- Method: read the plugin's admin JS (`settingsApiUrl`) to learn the request format and setting keys. Use a harmless test value.
+
+## 132. #3839889 Essity: 29 premium plugin ZIPs with license data in public uploads (Medium, Incorrect Permission Assignment)
+- Bug: the media library holds 29 ZIPs of paid plugins (Slider Revolution, ACF Pro, Wordfence Premium, ...), listed by `/wp-json/wp/v2/media?media_type=application` and downloadable without login. They can hold license tokens and give the source for finding exploits.
+- Trick: enumerate media through REST with `per_page=100` and filter by extension (`.zip`, `.sql`, `.bak`, `.env`, `.pdf`). Old plugin versions in the list also give a version map.
+- Method: list counts by plugin and date range, download one for proof, grep for `purchase_code|license|api_key`. No keys are copied here.
+
+## 133. #3637898 aws-cdk-lib NodejsFunction: shell injection through `OsCommand` helper (High, OS Command Injection)
+- Bug: `OsCommand.write()` builds `echo '${data}' > file` without escaping `'`. With `nodeModules`, dependency versions from `package.json` go through `JSON.stringify` (keeps single quotes) into `bash -c` inside the bundling Docker container, which bind-mounts the project and staging directory. A malicious package version string gives command execution during `cdk synth`/`deploy`.
+- Trick: supply chain angle. Look for build tools that interpolate metadata fields (version, name, description, scripts) into shell strings.
+- Method: explains why existing CDK security warnings (`commandHooks`, `goBuildFlags`) do not cover it, because the developer never writes a shell command. Cut off.
+
+## 134. #3809973 Essity (tena.com, out of scope): error-based SQL injection on login and password reset (Critical, SQL Injection)
+- Bug: `username` is concatenated into MySQL. `' AND updatexml(1,concat(0x7e,user(),0x7e),1) AND '1'='1` returns DB error text with data. The error also shows the full query, schema and table name. Both `/login` and `/doResetPassword` are affected.
+- Trick: `updatexml` and `extractvalue` error-based extraction. Test password-reset forms as well as login. Verbose error messages leak the query.
+- Method: only `user()`, `version()` and a row count were extracted. Written with a polite out-of-scope note and a request for Informative instead of N/A.
+
+## 135. #3628961 Shopify Flow: removed staff keep receiving customer PII from a Flow email (None, Informative)
+- Bug: a Flow workflow ("Send internal email" to the author) keeps sending customer PII after the author is removed from the store.
+- Trick: test "access revocation" for scheduled and automated jobs: automations, webhooks, API tokens, export schedules, notification rules that belong to a removed user.
+- Caveat: closed as Informative. The recipient was configured as an arbitrary email address, so the program likely sees it as a store owner config choice. A stronger angle would be a recipient the owner did not choose.
+
+## 136. #3780277 AWS S3 Tables: 23 non-production endpoints skip CloudTrail (Medium, Insufficient Logging)
+- Same pattern as #125 for the `s3tables` service. Two-principal validation (admin and noperm), responses differ, no CloudTrail event. Cites AWS's published position that such endpoints are reportable.
+- Trick: run the same endpoint discovery for each AWS service and report per service. Automated validation scales this.
+
+## 137. #3766455 Yelp for Business: the locked Email field is editable through the API (Medium, Client-Side Enforcement)
+- Bug: the Android app shows email as read-only, but `POST /account/info/bio/v1` accepts an `email` value (and `role`) with no current-password check and no confirmation. The change is persisted (verified on a separate GraphQL backend). The password endpoint, in contrast, requires `old_password`.
+- Trick: mass assignment on profile endpoints. Add fields the UI does not show (`email`, `role`, `phone`). Compare sibling endpoints that do enforce re-authentication.
+- Method: baseline through a second backend, so the result is not just an echo. Email is the account recovery anchor, so this leads to takeover. Cut off.
+
+## 138. #3648681 Node.js llhttp: response parser accepts bare CR in the status line (Medium, HTTP Request Smuggling)
+- Bug: `HTTP/1.1 200 OK\r\rContent-Length: 4\r\n\r\nEvil` parses in the client in default strict mode, while the request path rejects the same bare CR. A strict proxy rejects it, so the differential allows response queue poisoning.
+- Trick: compare request and response parser behavior for the same byte sequence. Test with raw `net` servers feeding the HTTP client.
+- Method: tiny PoC servers on loopback with controls, and an asymmetry demonstration. Cites the exact llhttp state. Related to #120. Cut off.
+
+## 139. #3830771 Essity: reflected XSS in a legacy CGI Perl script (High, Reflected XSS)
+- Bug: a Perl CGI under `/cgi-bin/` echoes a parameter unencoded in both GET and POST. The page also leaks internal host metadata in a generator tag.
+- Trick: look under `/cgi-bin/` for old `.pl` scripts with `action=Register` style parameters. Check the HTML meta tags for generator and author of legacy tools.
+- Method: GET and curl proof with the research header, and a note of other reflected parameters. Cut off.
+
+## 140. #3400140 Discourse: DoS through large drafts on `/drafts.json` (High, Uncontrolled Resource Consumption)
+- Bug: about 800,000-character payloads to `POST /drafts.json` return 502 yet are saved. Nine drafts with unique keys raise response times to 32 seconds.
+- Trick: when normal posting validates length, check alternate save paths (drafts, autosave, preferences, bios) for missing limits. A 502 that still saves means the work happened.
+- Caveat: the test ran on the program's public demo site (`try.discourse.org`) with real load. Many programs exclude DoS, so keep tests small. Cut off.

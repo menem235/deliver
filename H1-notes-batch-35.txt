@@ -1,0 +1,55 @@
+# HackerOne Hacktivity web-app notes, batch 35 (reports 341 to 350)
+
+Source: public disclosed reports, disclosed May 24 to Jun 4 2025. I read the first ~1,000 characters of each body. Payloads, tokens and cookies are left out on purpose. Cut-off reports are marked.
+
+---
+
+## 341. #1695604 Shopify: cache poisoning DoS on the static asset CDN (Medium, Cache Poisoning)
+- Bug: the cache treats a backslash in the path like a slash, so both forms share one cache key. The origin returns 404 for the backslash form, and the cache stores that 404 under the normal file's key.
+- Trick: differences in path normalization between cache and origin. Always add a cache-buster query so a test does not hit real users.
+- Method: request the asset with backslashes plus a unique query value, confirm the 404 is served on the clean URL with the same buster. Impact is denial of service for any static file. Cut off.
+
+## 342. #1544236 Insightly: returnUrl on login can send users to another host with a login token (Medium, Improper Authentication)
+- Bug: after login, a front-door URL with a one-time token and a `returnUrl` parameter. Changing the return URL to an outside host redirects there.
+- Trick: change the return URL in the login POST, then take the front-door link it produces as the phishing link. The link works once.
+- Caveat: the report posts live credentials and a token in the text (not copied here). The claim of "takeover" depends on whether the token is sent to the outside host. In the part I read it is only a redirect. Cut off.
+
+## 343. #3165242 Lichess: SSRF through the `players` parameter of game export (Critical, SSRF)
+- Bug: the parameter is a URL that the server fetches with no checks. Works on public endpoints without login.
+- Trick: read open-source code for user input that goes straight to an HTTP client. Confirm the request from an external listener, not an internal address.
+- Method: export request with the parameter set to a collaborator URL. The author states they did not touch private ranges. Fixes listed: allowlist, block private ranges. Rated critical although the response is not returned (blind), so the real impact is limited to requests with a 3 second timeout.
+
+## 344. #3154983 Mozilla: account deletion with a different session (High, IDOR)
+- Bug: the destroy endpoint accepts an email and password hash in the body and does not check that the session belongs to that account.
+- Trick: the hash is the thing needed. The report takes it from the victim's own request, so the attacker must already hold it, which weakens the claim. Watch for this: if you must have the secret, it is not an IDOR.
+- Method: capture the body as the victim, replay it with the attacker's session.
+
+## 345. #2937622 HackerOne: public GitHub repos of the managed triage team hold report details (Medium, Information Disclosure)
+- Bug: a shared triage GitHub profile and some personal ones have public repos with proof of concept code for reports on private programs.
+- Trick: search for the platform's own staff and service accounts, look at recent commits, branches and forks, not just the main files.
+- Method: manual review of 44 public repos and a few personal profiles. Names are redacted in the disclosure. Fix: make them private or delete after use.
+
+## 346. #3119034 Omise: broken Facebook link in the footer, page name available to claim (Low, Improper Access Control)
+- Bug: the footer links to a social page that no longer exists, so someone else could register the name.
+- Trick: broken link hijacking. Check outbound social links on the target and use a name checker.
+- Method: click the icon, see the deleted page error. Low value; it was resolved, but this class is often closed as not applicable unless the name is truly claimable.
+
+## 347. #1365076 8x8: metrics page open on a fax subdomain (Low, Information Disclosure)
+- Bug: a public `/metrics` page lists internal application data.
+- Trick: copy a recent disclosed report's path and try it on other hosts of the same org (same software, same mistake). The report cites two earlier reports.
+- Method: open the URL. No exploit shown.
+
+## 348. #3073507 Apache Airflow (via IBB): sessions not cleared when the password is changed with the command line tool (Low, Insufficient Session Expiration)
+- Bug: the web form logs out other sessions on a password change, the CLI path does not.
+- Trick: compare every path to the same action (web, API, CLI, admin). Security side effects often exist in one path only.
+- Method: log in on two sessions, change the password by CLI, the old session still works. CVE assigned, fixed in a pull request.
+
+## 349. #2978267 Nginx (via IBB): TLS client-certificate checks bypassed with session ticket resumption (Medium, Improper Authentication)
+- Bug: tickets from one virtual host can be resumed on another host in the same server. If the SNI is changed to the resumption host or left out, the Host header can pick the second site, so client authentication is skipped.
+- Trick: test cross-host reuse of TLS session state. A 421 is returned only when SNI and Host differ and the check is run.
+- Method: connect to site A with a valid certificate, take a ticket, resume it at site B. No PoC attached because it was already fixed.
+
+## 350. #2084280 Node.js: WASI sandbox escape through a symlink (Medium, Privilege Escalation)
+- Bug: a WASM program can create a symlink inside an allowed directory that points outside it, then open it and read a host file. The feature is experimental and off by default.
+- Trick: sandbox "preopen" directories are checked by path, not by what links resolve to. Pseudocode in the report follows the WASI call order: make link, open, read.
+- Caveat: the report notes you cannot run untrusted code through WASI. No target file contents are needed to show this.

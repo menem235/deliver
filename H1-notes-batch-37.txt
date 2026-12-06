@@ -1,0 +1,53 @@
+# HackerOne Hacktivity web-app notes, batch 37 (reports 361 to 370)
+
+Source: public disclosed reports, disclosed Apr 29 to May 3 2025. I read the first ~800 characters of each body. Payloads, tokens and cookies are left out on purpose. Cut-off reports are marked.
+
+---
+
+## 361. #3097900 RubyGems: `names.nsf` path "exposes a sensitive file" (None, Improper Access Control) SPAM
+- Bug: claimed that a Lotus Notes style file name is public. In fact the `/names*` paths route to the site's normal public API.
+- Trick: none. Scanner-style finding from a known file name list.
+- Caveat: closed as spam. Always check that the response is real data and not a catch-all route before you report it.
+
+## 362. #3115705 Dust: stored XSS through an uploaded HTML file (High, Stored XSS)
+- Bug: the file upload accepts a content type of HTML (with a picture file name) and serves it from the app's own origin with a view action. A member can send the link to an admin and script runs in the admin's session.
+- Trick: the file name extension is not checked against the declared type. Because it runs on the main origin, it can call the workspace API as the victim, for example to change roles. Script content not copied here.
+- Method: member uploads through the two-step upload API (create the file record, then post the content), shares the download link with `?action=view`. Cut off.
+
+## 363. #2265413 Fastly: open redirect through `redirect_url` on the API host (Low, Open Redirect)
+- Bug: a page redirects to the value of the parameter without checks. The host and URL are redacted.
+- Trick: none. Boilerplate impact text. Low severity and it was resolved.
+
+## 364. #3120790 WakaTime: "session replay" bypasses login (High claimed, Improper Authentication) INFORMATIVE
+- Bug: the report says that replacing a failed login response (in the proxy) with a saved successful one gives access.
+- Caveat: Informative, and correctly so. Editing a response on your own side only changes what your browser sees. It does not make the server accept anything. A real replay test must show the server accepting an old token after logout. Related: #336 and #352 (login findings closed as Informative).
+
+## 365. #3114554 Dust: clone of a disabled agent stays usable (Medium, Improper Access Control)
+- Bug: a member creates an agent, then edits its ID to the ID of a built-in model agent. After an admin disables that model, the clone still works.
+- Trick: the object ID is user-controlled in a PATCH to the agent configuration, so you can point your own object at a restricted one. Related: #360, same program, same theme (admin limits not applied on the member's request).
+- Method: admin enables the agent, member makes a clone, admin disables, member still chats. The report adds that the member could not even delete the clone afterwards.
+
+## 366. #3114132 WakaTime: public profile API shows email verification state and privacy flag (Low, Improper Access Control)
+- Bug: the user profile endpoint returns whether the email is confirmed and whether it is public, for any username.
+- Trick: compare fields between your own profile and someone else's. Fields meant for the owner often appear in both.
+- Caveat: no email is shown. Impact is enumeration and a privacy preference. Low and resolved.
+
+## 367. #3104355 Dust: folder limit bypassed with a race (Medium, Business Logic)
+- Bug: the limit is 10 folders per space. After a delete, a burst of parallel create requests passes the count check at the same time and goes over 10.
+- Trick: hit the point right after a delete, where the count is at the limit minus one. Related: #326 (rejected), #357 (accepted because it gave a paid benefit). Here it was accepted as a plan limit.
+- Method: fill the limit, delete one, send many create requests in parallel (Intruder or a script). A video is attached.
+
+## 368. #3103849 Dust: any user can read, edit and delete other users' conversations (Critical claimed, Privilege Escalation) INFORMATIVE
+- Bug: the conversation endpoint answered GET, PATCH and DELETE with the conversation ID of another user in the same workspace.
+- Trick: take an ID from a shared place and call the three methods.
+- Caveat: Informative. Likely by design inside one workspace, or conversation IDs were not guessable, since the report does not say how the attacker learns the victim's ID. Always say how the ID is found.
+
+## 369. #3102890 Dust: user cap on a low plan skipped through pending invitations (Medium, Business Logic)
+- Bug: the 3-user limit blocks new invites but not the joining of people who were invited before the limit. So invite many first, then let each one join.
+- Trick: check limits on the join step, not only on the invite step.
+- Method: create a free workspace, invite more than the limit while it is still allowed, sign up as each invitee. The report argues revenue loss.
+
+## 370. #3101207 Dust: logging out does not stop automatic sign-in again (Medium, Insufficient Session Expiration)
+- Bug: after clicking logout, visiting the login page signs the user in again without a password.
+- Trick: likely the identity provider's own session stays alive (single sign-on), so the app logs out but the provider does not. Worth checking before you report this class.
+- Method: log in, log out, open the login page in the same browser. Fix suggested: revoke tokens and clear the provider session.

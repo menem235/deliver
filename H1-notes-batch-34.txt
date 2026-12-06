@@ -1,0 +1,54 @@
+# HackerOne Hacktivity web-app notes, batch 34 (reports 331 to 340)
+
+Source: public disclosed reports, disclosed Jun 6 to Jun 30 2025. I read the first ~1,100 characters of each body. Payloads, tokens and cookies are left out on purpose. Cut-off reports are marked.
+
+---
+
+## 331. #2917368 Cosmos (ibc-go): replacing the interchain account channel during an upgrade (Low, Business Logic)
+- Bug: two check-then-act gaps in the interchain accounts handshake. The controller's "get open channel" ignores channels that are flushing. The host checks for an existing channel at the "try" step but sets it only at "open confirm", so the check is not atomic.
+- Trick: in the window between channel init and open confirm, open a second channel with the same port and connection. Later, when the victim channel upgrades its encoding, the attacker's channel keeps the old one.
+- Method: a Go program watches new channels on the source chain, a relayer demo script plays the victim. Needs a running test chain and a custom relayer. Cut off. Related: #332.
+
+## 332. #2914705 Cosmos (ibc-go): transfer v2 channel made impossible to upgrade through forwarding (Low, Business Logic)
+- Bug: upgrades need all in-flight packets to clear before the channel reaches the flush-complete state. Forwarding does not write an acknowledgement until the next hop acknowledges. So a legit channel depends on a malicious channel that never acknowledges.
+- Trick: look at where two features share a state condition. One has a liveness need, the other lets a third party hold it up.
+- Method: the PoC creates a legit channel and a malicious chain, forwards a packet through, and shows the upgrade stuck. Impact is denial of upgrade, not funds.
+
+## 333. #2976481 Cosmos SDK: unauthorized coin transfer from locking accounts (Critical, Improper Access Control)
+- Bug: the lockup account checks that `msg.Sender` equals the owner, but that field is inside the message and is never tied to the real signer. Anyone can name the owner as sender and move the unlocked funds.
+- Trick: when an authorization check reads an identity from the message body, find out whether the outer layer (here the generic execute message) sets the real sender anywhere. Because the shared send path is used by all account types, more than one is affected.
+- Method: create a periodic locking account with a short period, wait for it to end, send the funds to the attacker. A Rust client and a chain setup script, plus a video. Cut off.
+
+## 334. #3198980 Automattic (WooCommerce): SQL injection in the coupon usage report (Medium, SQL Injection)
+- Bug: the `coupon_codes` parameter of the Reports page reaches a query without proper escaping. The sanitizer is for text, not SQL. Needs a user who can view reports.
+- Trick: time-based test (a sleep) shows it without any data returned. The report includes a stack trace to the query builder, which helps triage.
+- Method: authenticated GET with the parameter changed, response is delayed. The report is honest that it used admin and did not check the minimum privilege.
+
+## 335. #3198394 Hemi Labs: WordPress version shown in a public XML file (None, Information Disclosure)
+- Bug: a feed file lists the exact CMS version.
+- Trick: none. Low-value fingerprinting finding. Resolved with no severity. Reports like this rarely pay unless you tie the version to a working exploit.
+
+## 336. #3160210 Lichess: account lockout by failed logins on any username (Medium, Authentication Throttling) INFORMATIVE
+- Bug: failed logins for a username lock that user out, even from other IPs.
+- Trick: the report tests from a second IP with the right password and gets rate-limited, so the limit is per username only.
+- Caveat: closed as Informative. The lockout is a known tradeoff against password guessing, and the report has no steps in detail and no proof beyond one screenshot. To be accepted, show a lockout that persists, or one that blocks recovery.
+
+## 337. #2374730 Bykea: IDOR on booking details, bids and config (High, IDOR)
+- Bug: three endpoints return another passenger's booking, bids and trip config if you pass their booking ID with your own session.
+- Trick: create two accounts, make a trip with the victim, request it as the attacker. Mobile app API with the token in the query string.
+- Method: three GETs with the booking ID swapped. Cut off, so I did not see the leaked fields. IDs are random, so the real attack needs a way to learn an ID (the public tracking link may supply it).
+
+## 338. #3181066 Lichess: path traversal under the assets route (High, Path Traversal)
+- Bug: the assets route in the routes file lets `..` reach files outside the assets folder, such as the build file and the git config.
+- Trick: read the open-source routes file for wildcard routes that map to a directory, then test with dot-dot segments in the URL.
+- Method: two GET requests plus screenshots. Impact in the report is guessed (config, keys). The proven reach was the build file and repo config.
+
+## 339. #2633771 HackerOne: IDOR in the AddTagToAssets GraphQL mutation (Medium, IDOR)
+- Bug: the mutation accepts another team's tag ID. It answers "does not exist" in the error, but the tag still gets attached, so the attacker's asset list shows the victim's custom tag.
+- Trick: GraphQL global IDs are base64 of a type and a number, so they can be guessed. Check the side effect (the UI), not just the error text.
+- Method: two accounts, the victim makes a tag, the attacker swaps the tag ID and then looks at the assets page. The tag name leaks.
+
+## 340. #3081691 Hostinger: one-click account takeover via a whitelisted marketing subdomain (High, Improper Access Control)
+- Bug: the login page redirects to allowed subdomains and passes along the auth token. A page on `marketing` reflects a parameter into HTML without escaping, so script on it can read the token from the URL.
+- Trick: chain an open-redirect allowlist with an XSS on any allowed host. The token in the URL (not a cookie) is what makes it a takeover. The subdomain belongs to a rebranded partner and was no longer in use.
+- Method: a crafted login link sent to a logged-in victim, a collaborator server receives the token, a token-exchange request gives a session. Fix suggested: drop the host from the allowlist.

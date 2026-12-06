@@ -1,0 +1,57 @@
+# HackerOne Hacktivity web-app notes, batch 11 (reports 101 to 110)
+
+Source: public disclosed reports, disclosed Aug 20 to Aug 30 2026. I read the first ~2,800 characters of each body. Cut-off reports are marked. Redacted parts are unreadable. No secrets from the originals are copied.
+
+---
+
+## 101. #3869124 Weblate website: unauthenticated IDOR edits payment billing info (High, IDOR)
+- Bug: `/payment/<uuid>/edit/` renders and saves the billing form with no login or ownership check. The UUID alone is the access control.
+- Trick: look at payment, invoice or order pages reached by UUID in the URL. Test them signed out, and test POST as well as GET. UUIDs are unguessable but leak in emails, referrers and logs.
+- Method: local instance, change name and address to marker strings, then verify they persisted on the customer record.
+
+## 102. #3931777 WordPress (Gutenberg/core trunk): Author to arbitrary file deletion via `/media/<id>/finalize` (Critical, Path Traversal)
+- Bug: `finalize` writes attacker strings verbatim into `_wp_attachment_metadata` (`file`, `sizes[*].file`). In `wp_delete_attachment_files()` the `$backup_sizes` branch derives both the deleted file and the confinement directory from `$meta['file']`, so the containment check compares against a directory the attacker chose. The backup-sizes entry is copied in by the image editor AJAX action (Author has the nonce).
+- Trick: find a delete or write routine where the "allowed directory" is computed from the same attacker-controlled field. Compare the other branches that derive the directory from a trusted source.
+- Trick: metadata poisoning. A new REST endpoint that accepts raw metadata can feed old code that trusted it.
+- Method: gives file and line for the route, permission gate, default-on condition (HTTPS sites) and sink. Same endpoint family as #55 and #103. Cut off.
+
+## 103. #3931771 WordPress: Author to stored XSS in wp-admin via unescaped sub-size filename (Critical, Stored XSS)
+- Bug: `finalize_item()` stores `sub_sizes[].file` verbatim. `image_get_intermediate_size()` concatenates it into a URL, and `get_media_item()` echoes it into a single-quoted `src` with no escaping. A `'` breaks out of the attribute. `get_media_items()` renders every attachment, so one poisoned upload hits every admin who opens the screen.
+- Trick: after a new endpoint accepts raw metadata, grep old templates that echo that metadata unescaped (single-quoted attributes in legacy code).
+- Method: three-part root cause: write (no sanitization), propagation (URL join), sink (no escaping), each with file and line and version.
+
+## 104. #3778282 Essity WDM API: unauthenticated blind SQL injection (Critical, SQL Injection)
+- Bug: `searchText` in `GET /api/WDMProduct` is injectable. Boolean true returns 179 rows, false returns 0, and `WAITFOR DELAY` gives a 6.4 s response (stacked queries on MSSQL).
+- Trick: find hidden API hosts from an inline `window.baseApiUrl` in an SPA shell. Swagger UI at the root of the backend lists endpoints. A `'` giving 500 and `''` passing is the first signal.
+- Method: baseline, true, false (control), `sys.tables` for fingerprint, time-based for stacked queries. Stops before data extraction. Cut off.
+
+## 105. #3729501 Essity customer contact API: pre-auth stored XSS in the back-office (Critical, Stored XSS)
+- Bug: Umbraco `ContactApi/SavePersonalContactExtended` accepts HTML in 12+ fields. reCAPTCHA is only client side (empty value accepted), no CSRF, no origin check, no rate limit, any `SiteId` works, and unauthenticated attachment uploads can be referenced in tickets. Operators viewing tickets in the Umbraco back-office run the script.
+- Trick: blind XSS against internal staff tools through public contact forms. Test CAPTCHA by sending an empty value. Try other tenant IDs for cross-brand reach.
+- Trick: the stacked-controls table (CAPTCHA, CSRF, origin, sanitization, rate limit, tenant, attachment) is a good report structure.
+- Method: research header (`X-HackerOne-Research`) on all requests. Cut off before the operator-side proof.
+
+## 106. #3689633 Discourse: hidden tags mutated through synonym ID paths (Medium, IDOR)
+- Bug: `create_synonyms` authorizes only the target tag, then takes tag IDs of the synonyms without per-tag checks. `TagSettingsUpdater` (`new_synonyms`, `removed_synonym_ids`) has the same gap. A tag editor who gets 404 on the hidden tag can still change its `target_tag_id`.
+- Trick: when an endpoint takes a list of IDs besides the main object, check authorization for each ID. Test related-object params (synonyms, parents, children, members).
+- Method: spec shows the 404 on the hidden tag, then the successful mutation through two paths. Notes it should be handled as a variant if a similar fix exists.
+
+## 107. #3727743 Rails Action Text `to_markdown`: `<action-text-markdown>` marker bypasses URI scheme validation (Medium, XSS)
+- Bug: the converter treats the internal `<action-text-markdown>` tag as trusted and emits its text verbatim. User HTML containing that tag skips the `javascript:` link check, so `[click](javascript:alert(1))` appears in the Markdown.
+- Trick: internal marker tags or placeholders that user input can also produce. Look for "trusted node" types in converters and sanitizers.
+- Method: a one-test PoC, a control test, and a drop-in fix (strip user-supplied marker nodes first). This is the earlier report mentioned in #94.
+
+## 108. #3749681 Monero: background sync cache keeps outgoing additional tx secret keys (Low, Info Disclosure)
+- Bug: `clear_user_data()`, used to scrub the lower-trust background cache, clears `m_tx_keys` but not `m_additional_tx_keys` (secret keys used for tx proofs).
+- Trick: allowlist versus blocklist scrubbing. Compare the serialized fields with the cleared fields, and look for a field added later.
+- Method: pure source review, stating that no exploit or network test was done. Impact stated as limited (no spend key). Cut off.
+
+## 109. #3686283 Monero GUI: offline view-only transaction creation skips the long-payment-ID block (Medium, Info Disclosure)
+- Bug: the online Send button is disabled when a standalone payment ID is present, but "Offline transaction signing, Create" in a view-only wallet stays enabled and passes the same payment ID to the backend. A `monero:` URI or QR can supply it.
+- Trick: when a UI blocks an action, find the alternative flows that reach the same backend (offline, batch, import, deep link, QR) and see if the block is repeated there.
+- Method: traces URI and QR parsing into `Transfer.qml` and the C++ wallet API. CVSS vector and CWE-693 suggested. Cut off.
+
+## 110. #3679471 Monero GUI: HTML injection in the confirmation dialog through address book descriptions (Medium, Code Injection / UI spoofing)
+- Bug: `TxConfirmationDialog.qml` renders address book descriptions as `TextEdit.RichText` without escaping. A crafted `monero:` URI or QR `tx_description` (or RPC `add_address_book`) shows a fake "VERIFIED EXCHANGE" badge and hides text with tiny white font before the user confirms.
+- Trick: look for rich-text rendering of data from URIs and QR codes in the last-chance confirmation UIs. Compare with #35 (escape missing in a consent prompt).
+- Method: PoC script that injects via wallet RPC to show the render. Notes affected versions (through v0.18.4.6). Cut off.

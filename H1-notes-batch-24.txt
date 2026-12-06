@@ -1,0 +1,55 @@
+# HackerOne Hacktivity web-app notes, batch 24 (reports 231 to 240)
+
+Source: public disclosed reports, all disclosed Jan 12 2026, all Dept of Defense program. I read the first ~1,500 characters of each body. Hosts are redacted. Payload strings, credentials and personal data from the originals are left out on purpose; each note describes the idea only.
+
+---
+
+## 231. #3127152 Dept of Defense: SQL injection in a nested account id field (High, SQL Injection)
+- Bug: the `data[account][id]` form field reaches a database query.
+- Trick: bracketed array parameters hide in forms. Test every nested key, not only the top-level ones. The researcher used sqlmap with the `between` tamper script to get past a filter.
+- Method: save the POST request to a file and run sqlmap against that one parameter. Same site as #225 to #230 (a CRM registration form).
+
+## 232. #3127147 Dept of Defense: reflected XSS in the same nested account id field (Medium, Reflected XSS)
+- Bug: the same field is also echoed back without encoding.
+- Trick: one field can carry both SQLi and XSS. A hosted auto-submitting form delivers the POST. The captured request holds many fields; the PoC repeats them all so the server accepts it.
+- Method: auto-submit page on the researcher's own site, victim loads it.
+
+## 233. #3124103 Dept of Defense: Swagger UI loads config from a `configUrl` parameter (Medium, Resource Injection)
+- Bug: an old Swagger UI build fetches its settings from any URL given in the query. An attacker file can then change what the UI loads, which can lead to XSS.
+- Trick: look for `/swagger-ui/` or `/api-docs` pages and test the `configUrl` and `url` parameters with an external JSON file. Known issue in older Swagger UI versions.
+- Method: open the link, see the external config applied. The report is short and does not show script running.
+
+## 234. #3053220 Dept of Defense: reflected XSS in a site search (Medium, Reflected XSS)
+- Bug: the search term is placed inside a JavaScript template string, so a short expression using backticks runs.
+- Trick: when a value appears inside a JS string or template literal, break out with the string's own delimiter and use arithmetic style syntax instead of tags. HTML filters do not see it.
+- Method: type the search value or open the link.
+
+## 235. #3027405 Dept of Defense: `/users` API returns user records without login (Low, Information Disclosure)
+- Bug: an unauthenticated GET returns ids, names, emails, roles and an auth data field.
+- Trick: try plural and singular REST paths (`/user`, `/users`) with no cookie.
+- Method: one request. Rated Low, though the data is personal. The auth field is a more serious sign than the emails.
+
+## 236. #3019290 Dept of Defense: a public `debug.txt` shows database credentials (High, Information Disclosure)
+- Bug: a leftover debug dump of a config array is world-readable and has the DB user, password, name and server.
+- Trick: search for debug, test and log files in the web root (`debug.txt`, `test.php`, `phpinfo.php`, `error_log`). The report quotes the credentials, which the notes do not repeat. A better report would redact them.
+- Method: open the file. No login to the database was needed to prove the point.
+
+## 237. #3008481 Dept of Defense: an internal "FOUO" PDF is public on an Army site (Medium, Information Disclosure)
+- Bug: a document with distribution markings is served with no access control.
+- Trick: find them through the site's document folders or with search-engine dorks (see #201).
+- Method: open the link and check the markings. Fix: restrict the folder, and scan the rest of the directory.
+
+## 238. #3006666 Dept of Defense: error-based blind SQL injection in three list filters (Medium, SQL Injection)
+- Bug: the `sites`, `rods` and `ous` parameters go into an Oracle query. The page shows an error when a condition is true and none when false, so one yes/no answer leaks per request.
+- Trick: the app blocks some characters (equals, pipe, semicolon, comparison signs), so the researcher used `LIKE` and `BETWEEN`, which are not blocked. A division by zero in a `CASE` makes the true branch raise an error.
+- Method: ask questions like "does the first name start with D" and watch for the error. Only the first letter of a table and database name were shown, as the minimum proof. Related to report #2759243.
+
+## 239. #2968391 Dept of Defense: Air Force recruit chat logs and personal data exposed through a Salesforce guest or self-registered role (Critical, Improper Access Control)
+- Bug: a Salesforce community site lets anyone self-register, and the Document object has record-level access that is too open. Authenticated Aura calls return files with chat logs, contact data and sensitive history for what looks like hundreds of thousands of people.
+- Trick: on Salesforce Experience sites, self-register, then use the Aura endpoint with the token to query objects directly. Brief ID fuzzing plus file sizes showed the scale without reading records.
+- Method: register, capture an Aura request, replay it for the Document object. The raw cookies and tokens in the report are not copied. Lesson: prove the scale with counts and sizes, not by reading people's files. Cut off.
+
+## 240. #2967032 Dept of Defense: IDOR on access request forms exposes personal data of tens of thousands (High, IDOR)
+- Bug: the `saarnId` URL parameter can be lowered to see other people's system access request forms, which include DoB, ID number, clearance level and supervisor.
+- Trick: numeric IDs that count up from small values. Login (a CAC card) was needed, but any holder could read any form.
+- Method: submit your own request, then change the number in the URL. Only a single form needs to be shown. Fix: check ownership and use random identifiers.

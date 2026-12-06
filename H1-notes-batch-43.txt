@@ -1,0 +1,53 @@
+# HackerOne Hacktivity web-app notes, batch 43 (reports 421 to 430)
+
+Source: public disclosed reports, disclosed Jan 12 to Jan 24 2025. I read the first ~750 characters of each body. Payloads, tokens, cookies and personal data are left out on purpose. Cut-off reports are marked.
+
+---
+
+## 421. #2759243 Dept of Defense: time-based blind SQL injection in the `sortBy` parameter (Medium, SQL Injection)
+- Bug: a document search page puts `sortBy` into an ORDER BY clause. A delay command with 5 seconds slows the answer, and 0 seconds does not.
+- Trick: ORDER BY and sort parameters are often not parameterized, because they cannot be bound as values. Compare a 5 second and a 0 second delay for a clean control. Cites an earlier similar report.
+- Method: two URLs and a video. The report stops at proof of delay and shows a sample of how data could be extracted.
+
+## 422. #2599826 Dept of Defense: boolean-based blind SQL injection through the User-Agent header (Medium, SQL Injection)
+- Bug: the header value is used in a query (likely a visitor log), and a true or false condition changes the response.
+- Trick: test headers that get logged (User-Agent, Referer, X-Forwarded-For). Used a scanner at high risk and level settings, which found it.
+- Caveat: the report lists MySQL and also SharePoint and Windows, which do not usually go together. The tech stack claims are weak. Cut off.
+
+## 423. #1556950 Dept of Defense: self-service portal shows other soldiers' records (Critical, Secure Design, personal data)
+- Bug: the dynamic data URLs for tabs (personnel, training, education) take a numeric ID in the path, and a logged-in user can change it to read other people's data (last four digits of an SSN, home of record, job code, schools).
+- Trick: Intruder over a small number range in one path segment, with a response check for a field name that only a real record has ("Primary MOS"). The report names several tab URLs with the same pattern.
+- Caveat: personal data not copied. Two co-authors. Authenticated IDOR.
+
+## 424. #2712583 Mozilla (Monitor): email verification token leaked in the breaches API (Medium, Business Logic)
+- Bug: after adding an email to monitor, the user's breach API lists unverified emails together with their verification tokens. Using the token on the verify endpoint completes the check without access to the inbox.
+- Trick: look at the JSON for secrets in fields the UI never shows (tokens, hashes, reset codes). Any secret that is meant to go only by email should not be in an API reply.
+- Method: add a target email, read the API, call the verify URL with the token. Lets you watch breach alerts about anyone's address.
+
+## 425. #1618347 HackerOne: GraphQL node lookup shows asset group names of private programs without login (Critical, None)
+- Bug: a global ID of type policy page asset group answers an unauthenticated `node` query with the group's name. The ID is two numbers (program and group), so they can be guessed.
+- Trick: GraphQL `node(id:)` queries with different type names. Authorization is per type, so a new type may lack the check. After a recent update the type began returning private data.
+- Method: one POST. Names redacted in the disclosure. Related: #339.
+
+## 426. #2891449 Yelp: open ELMAH error log on an internal tool (Medium, Improper Access Control)
+- Bug: an internal mail tool's API has its .NET error log page (`elmah.axd`) open to anyone. The logs list recent requests with cookies and secrets, paged back to older dates.
+- Trick: known debug paths for the framework (`elmah.axd`, `trace.axd`, `/actuator`, `/_ignition`). The subdomain redirects to the main site, but sub-paths are still served. Related: #392.
+- Impact: session cookies of admins in the logs, so account takeover. Report says to put access control on the log page.
+
+## 427. #2915502 Xvideos (premium site): no rate limit on sign-up (Low, None)
+- Bug: the account creation request can be repeated with changed emails, with no captcha or limit, to make many accounts.
+- Trick: none. Standard Intruder run with a number range. Resolved as Low. Most programs treat this as noise.
+
+## 428. #2930811 Cosmos (CosmWasm): a contract can use capabilities the chain did not enable (Low, Privilege Escalation)
+- Bug: capabilities are only checked at upload, from a string the contract itself declares. A contract that leaves out the declaration is accepted, and then it can run any message type the chain exposes elsewhere.
+- Trick: when a permission check relies on what the untrusted party says about itself, remove the declaration. Fix: check at runtime in the message handler.
+- Method: edit the contract build to leave out the capability string, upload, execute.
+
+## 429. #2921905 Doppler: WAF bypass and a jQuery selector escaping issue (None, Informative) INFORMATIVE
+- Bug: a crafted query string gets past the firewall on a static script URL, but it does not run anything. The second claim is about a library's selector escape function and surrogate pairs.
+- Caveat: Informative, as the first part shows no execution and the second is a library issue with no working path on the site. Do not describe a theory as a vulnerability without a page where it fires.
+
+## 430. #2817658 Trellix: unauthenticated path traversal and command injection in Enterprise Security Manager 11.6.10 (Critical, OS Command Injection)
+- Bug: the Apache front end forwards `/rs` to an internal Java service over AJP. A path with `..;/` reaches internal admin endpoints without login, and one of them runs commands as root.
+- Trick: path normalization differences between Apache and the Java server (a semicolon in the path segment). This is a technique from a well known 2018 conference talk on parser differences. Tested on a public trial virtual machine, not a customer.
+- Method: one request to confirm unauthenticated access, one to create a node, then command injection through the node management call. Cut off. Commands not copied.

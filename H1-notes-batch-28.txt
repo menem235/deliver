@@ -1,0 +1,55 @@
+# HackerOne Hacktivity web-app notes, batch 28 (reports 271 to 280)
+
+Source: public disclosed reports, disclosed Oct 22 to Nov 7 2025 (some older reports, disclosed late). I read the first ~1,200 characters of each body. Payloads are left out on purpose. Cut-off reports are marked.
+
+---
+
+## 271. #3369843 Lovable VDP: low-privilege member can switch Lovable AI on or off for a workspace (Low, Improper Authorization)
+- Bug: the workspace tool-preference endpoint for the AI gateway does not check the caller's role.
+- Trick: copy the owner's request for a setting, replay it with a lower role's token or on another workspace you belong to. Enable and disable are different methods (DELETE and POST), so test both.
+- Method: video proof. Cousin reports: #272, #273.
+
+## 272. #3335709 Django: SQL injection through a `_connector` key in `Q(**user_dict)` (Critical rated, resolved)
+- Bug: `WhereNode.as_sql` puts the connector into SQL text with string formatting. If an app unpacks a user dictionary into `Q(...)`, a `_connector` key becomes SQL.
+- Trick: look at keyword arguments that start with an underscore and are meant as internal options. An app that does `Q(**request.json)` hands them to the attacker.
+- Method: a small Django project with a management command that builds the query from a dictionary. Caveat: it needs an app that unpacks untrusted keys, which Django advises against, so the rating is high relative to the real exposure. Cut off.
+
+## 273. #3371448 Lovable VDP: an Editor can disable the admin-only AI setting (Low, Improper Authorization)
+- Bug: the same AI gateway endpoint as #271 accepts an Editor token from the same workspace.
+- Trick: two accounts in one workspace with different roles. Replay the owner's call with the Editor token.
+- Method: capture, swap the Authorization header, send. Impact is a workspace-wide feature outage.
+
+## 274. #3371414 Lovable VDP: an Editor can disable the admin-only Cloud (backend) setting (Low, Improper Authorization)
+- Bug: same missing role check on the `supabase` tool preference.
+- Trick: when one role bug is found, test every sibling `tool-preferences/*` endpoint. This one is the third from the same pattern.
+- Method: same as #273. Impact claimed High (all projects lose the backend), but the program rated it Low.
+
+## 275. #541760 Hiro (Blockstack Browser for Mac): the local API password leaks through the Referer header (Low, Information Disclosure)
+- Bug: the local app puts its "Core API" password in the page URL, and the page loads third-party resources, so the full URL is sent as Referer to image and API hosts.
+- Trick: proxy all traffic, including localhost, by removing the proxy bypass list. Look at what third parties receive.
+- Method: install the app, route through Burp, open the sign-up page, read the Referer headers. Closed as Informative. Likely reason: the password protects a local-only service, and the attacker needs to control a third-party host log. Fix: a Referrer-Policy header, and no secrets in URLs. Old report (ID 541760).
+
+## 276. #3062299 Hiro: user can go back after logging out and still see the session page (Medium rated, Informative)
+- Bug: after logout, the browser back button shows the old page.
+- Trick: this is a cache issue, not a live session. Check whether actions after going back still work, or whether the server still accepts the old token.
+- Method: log in, log out, press back. Informative, because only cached content is shown and API calls would fail. Add `Cache-Control: no-store` for sensitive pages.
+
+## 277. #300164 Hiro: host header "redirect" shown on github.com for the project repo (Medium rated, Informative)
+- Bug: the claim is that a request with a changed Host header gets a redirect to an attacker-looking domain.
+- Trick: `curl -H Host:` tests on any site.
+- Method: one curl. Informative: the target is GitHub's own infrastructure, not the program's code, and a Host header you set yourself only affects your own request. A lesson in proving impact on the victim, not on your own request. Very old report.
+
+## 278. #3395221 Revive Adserver: SQL injection in the admin search `keyword` (High, SQL Injection)
+- Bug: `admin-search.php` passes `keyword` into five data-access queries (clients, campaigns, banners, affiliates, zones) without escaping, and the global registration helper does not escape either.
+- Trick: grep the code for a helper that registers request variables, then follow them. sqlmap found error-based (XML function) and time-based forms.
+- Method: save the search request, run sqlmap with `--dbs`. Needs a login. Video proof.
+
+## 279. #3329361 SingleStore: 2FA code can be guessed (Medium, Authentication Bypass)
+- Bug: the login 2FA step does not lock out. After a few failed tries the page resets the flow, but the request can still be replayed in Burp, and a correct guess still logs the user in. A six-digit code is only 1,000,000 values.
+- Trick: use Intruder on the code with a number range, and watch the status change from 303 to 302. Check if the lockout is only in the UI.
+- Method: victim's email and password are needed. The range was cut to a small window around the real code in the test. Cut off. Related: #241.
+
+## 280. #3091390 Revive Adserver 5.5.2: reflected XSS in the `compact` parameter of `admin-search.php` (Medium, Reflected XSS)
+- Bug: the value goes into a hidden input in the search template without encoding.
+- Trick: hidden input values are reflected in a quoted attribute. Close the quote and the tag. Code read of both the template line and the PHP file.
+- Method: one URL with all search parameters set. Same page as #278, so the page was a good one to focus on.

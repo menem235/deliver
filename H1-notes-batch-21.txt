@@ -1,0 +1,55 @@
+# HackerOne Hacktivity web-app notes, batch 21 (reports 201 to 210)
+
+Source: public disclosed reports, all disclosed Jan 12 2026, all Dept of Defense program. I read the first ~1,800 characters of each body. Hosts are redacted. No credentials, personal data or document links are copied.
+
+---
+
+## 201. #3291053 Dept of Defense: FOUO documents, one with a person's passport scans, found through search (Medium, Information Disclosure)
+- Bug: government PDFs marked FOUO are indexed by search engines. One includes passport pages.
+- Trick: a Google dork, `intitle:FOUO filetype:pdf`, and look at page two. Dorks on `filetype:` plus a marking word find leaks without touching the target.
+- Method: dork, open the file, report the one that holds personal data (not the others). Caveat: touching personal documents is sensitive. Report the URL and stop. Suggested fix is removal from the index.
+
+## 202. #3286945 Dept of Defense: Grafana CVE-2025-4123 chain, open redirect to plugin XSS to SSRF (High, Open Redirect)
+- Bug: a `/public/` path with encoded `..%2F` and a backslash segment makes Grafana redirect to an outside host. If the plugin loads from there, scripts run in the Grafana origin. With the Image Renderer, it also gives an SSRF with full read.
+- Trick: known-CVE checking on exposed software, then walking the chain: redirect, hosted plugin (`plugin.json` plus a script), XSS, optional SSRF to a metadata address.
+- Method: the report is a CVE write-up with a PoC and details redacted. Caveat: the stored XSS and SSRF steps need non-default setup (anonymous access, plugin, egress), and the report does not prove them on the target. Cut off.
+
+## 203. #3284534 Dept of Defense: reflected XSS with an SVG onload payload (Medium, Reflected XSS)
+- Bug: URL value lands in HTML and an `<svg onload=...>` runs.
+- Trick: `svg onload` is allowed by many filters that block `script` and `img`.
+- Method: open the crafted link. URL and host are redacted.
+
+## 204. #3284389 Dept of Defense: stored/reflected XSS through a POST wizard field `RAISED_FUNDS_DESC` (Medium, Reflected XSS)
+- Bug: a form wizard re-renders posted values on the next page without encoding.
+- Trick: close the textarea first (`</textarea>`), then use an element that fires without interaction (`autofocus` plus `onfocus`). `print` instead of `alert` gets past a firewall that blocks `alert`.
+- Method: a CSRF-style auto-submitting form on the researcher's page delivers the POST, since the XSS is on POST. Same researcher as #205 and #206.
+
+## 205. #3284381 Dept of Defense: the same wizard, `EVENT_DESCRIPTION` field (Medium, Reflected XSS)
+- Bug: same page and cause as #204 with another field.
+- Trick: `</textarea><input></zzz><zzz><img/src/onerror=print``>`. A custom tag (`zzz`) and the slash form of attributes dodge tag-name and space filters.
+- Method: same auto-submit PoC. Lesson: in a form with many fields, test each one. All fields were probably vulnerable.
+
+## 206. #3269780 Dept of Defense: reflected XSS in GET parameter `fname` (Medium, Reflected XSS)
+- Bug: a filename-like value is placed into an attribute. The payload closes it and adds a link with `autofocus onfocus`.
+- Trick: the same `print` and autofocus payload as #204. The report says `print` was used to avoid the WAF.
+- Method: single link, with `ReqType=news` and a news title in the URL.
+
+## 207. #3259610 Dept of Defense: bug report attachments readable without login (High, IDOR)
+- Bug: `/BugReport/Admin/Attachment/{id}` returns the file for any numeric ID, and works with no cookie.
+- Trick: after finding an ID endpoint, delete the Cookie header and replay. If it still works, it is an authentication bug and not only IDOR. IDs are sequential.
+- Method: request a known ID without the cookie. Caveat: only demonstrate with a file of your own; do not enumerate other users' files.
+
+## 208. #3257171 Dept of Defense: SQL injection in JSON `name` filter (High, SQL Injection)
+- Bug: a JSON body field `filters.name` reaches an Oracle query.
+- Trick: time-based technique (`--technique=T`) with the `between` tamper script to get past filtering, and `--dbms=Oracle` set to speed it up. JSON body testing with `sqlmap -r`.
+- Method: save the request, run sqlmap with `-p` on the field. Only database names were listed, which is the minimum proof.
+
+## 209. #3252302 Dept of Defense: exposed `wp-config.php` copy with database and AWS credentials (High, Information Disclosure)
+- Bug: a copy of the config is served as readable text.
+- Trick: same as #199. Look for backup extensions and the `.txt` copy of config files on WordPress hosts.
+- Method: open the URL. The report claims easy RCE from the credentials, but that is not demonstrated, and using them would be out of bounds.
+
+## 210. #3238607 Dept of Defense: reflected XSS on a Fortinet SSL VPN login, CVE-2025-0133 (Medium, Reflected XSS)
+- Bug: the `user` parameter on the VPN portal is reflected unescaped (a known vendor CVE).
+- Trick: scan IP-based assets for appliance fingerprints, then check the vendor advisories for the version. Exposed edge appliances often miss patches.
+- Method: open the link, see the `prompt` popup. Impact is phishing and session theft on a login portal. Host is an IP, redacted.

@@ -1,0 +1,50 @@
+# HackerOne Hacktivity web-app notes, batch 44 (reports 431 to 440)
+
+Source: public disclosed reports, disclosed Dec 25 2024 to Jan 8 2025. I read the first ~750 characters of each body. Payloads, tokens and personal data are left out on purpose. Cut-off reports are marked.
+
+---
+
+## 431. #2860983 Mozilla (add-ons staging): cache poisoning with a method override header (Low, Cache Poisoning)
+- Bug: the origin honors `X-HTTP-Method-Override: HEAD`, and answers 200 with an empty body. The cache stores it under the normal key, so the image or script becomes empty for everyone.
+- Trick: a known cache-poisoned denial of service type (the "HTTP method override" case). Use a unique query string as a cache buster, but note that the JS files ignore the query in the key, so the report only showed a safe path-suffix demonstration, with the error page, not the real file. Related: #341.
+- Method: two curl calls, with and without the header. Staging host, Low.
+
+## 432. #2635315 MTN Group (South Africa): OTP code returned in the API response, again (Critical, Improper Authentication)
+- Bug: the response to "send me a code" includes the code itself.
+- Trick: after every OTP request, read the response, not just the screen. Same pattern as the author's earlier report (#434), on a different domain. Use it to sign up or log in as any number.
+
+## 433. #2633959 MTN Group: SQL injection in URL path IDs of an insurance portal (Critical, SQL Injection)
+- Bug: a quote after the `customerId` path number breaks the query. It occurs in many paths. Needs no login for the early steps.
+- Trick: put an asterisk at the injection point in the URL for the scanning tool, so it tests the path segment. Related: #386.
+- Impact: customer IDs, organization numbers and documents are stored in that database. Nothing dumped in the notes.
+
+## 434. #2633888 MTN Group: OTP code in the API response of an insurance quote (Critical, Improper Access Control)
+- Bug: the quote flow asks for an MTN number, sends a code and returns it in the JSON too. Anyone can pass the check for any number.
+- Trick: intercept the OTP request with a proxy and read the response body. First of the series with #432. Related: #387.
+
+## 435. #2387297 Mozilla (Monitor): email verification token in the add-email response (Medium, Information Disclosure)
+- Bug: the response to "send verification link" contains the token. Open the verify URL with it and the victim's address is verified.
+- Trick: intercept the response of the send step (not only the request). Same program and impact as #424, found through another API call. Often a second report on the same root cause gets a duplicate label, but this one is resolved.
+- Impact: add anyone's address, then get breach alerts about it.
+
+## 436. #2828271 Apache Airflow (via IBB): passwords, secrets and the Fernet key written in plain text to run logs (Medium, Information Disclosure)
+- Bug: some secrets are not masked in the task logs, so anyone who may read logs can read them. CVE-2024-45784, fixed in 2.10.3.
+- Trick: grep logs after running tasks that use connections or variables, and find what is not masked. Report is a summary with vendor email screenshots.
+
+## 437. #2828263 Apache Airflow (via IBB): a sensitive variable set by the CLI is not masked in the audit log page (Low, Information Disclosure)
+- Bug: the Variables page masks it, the audit log page does not. CVE-2024-50378. Related: #348 (the CLI path differs from the web path).
+- Trick: set a value through each input path (UI, API, CLI), then look at every page that shows it.
+
+## 438. #2894222 AWS (VDP): sample app gives a Lambda function the Administrator policy (Medium, Incorrect Privilege Assignment)
+- Bug: the template in a public AWS Labs repo creates a function role with full admin rights. If anyone controls that function, they control the account.
+- Trick: read the infrastructure templates of example repos for broad managed policies. People deploy samples as they are.
+- Caveat: a "potential risk", and not a hole in a running service. Resolved at Medium.
+
+## 439. #2321874 MTN Group: DOM XSS in an old Swagger UI (High, DOM XSS)
+- Bug: an old Swagger UI version loads a remote spec file from the `configUrl` parameter and renders its text as HTML, so a hosted spec file runs script on the MTN host.
+- Trick: fingerprint outdated API docs pages, then test the known `configUrl` (and `url`) parameter with a file from a host you control. Look for old versions on forgotten hosts.
+- Impact: script on a `mtn.com` subdomain, which could help against sibling apps through cookies. Not assessed in the report.
+
+## 440. #2201370 MTN Group (Zambia): Django debug mode on, plus open registration and email enumeration (Medium, Information Disclosure)
+- Bug: debug error pages list API routes. The API let the reporter register users and tell which emails are registered. A DNS records endpoint may show origin IPs; the reporter did not test it.
+- Trick: use the route list from the debug page, then test only safe calls (register your own account), and stop before touching other data. Related: #392.

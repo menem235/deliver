@@ -1,0 +1,55 @@
+# HackerOne Hacktivity web-app notes, batch 31 (reports 301 to 310)
+
+Source: public disclosed reports, disclosed Aug 14 to Sep 4 2025. I read the first ~1,100 characters of each body. Payloads, tokens, credentials and email addresses are left out on purpose. Cut-off reports are marked.
+
+---
+
+## 301. #3161827 Shopify: old session cookie still works after logout (None, Informative)
+- Bug: copy cookies, log out, paste the cookies back, and the account is open again. The program calls this intended behavior (multi-device sessions).
+- Trick: "logout does not kill the session" is the most common closed-as-informative report. It needs a stolen cookie first, so there is no extra attacker power.
+- Method: export cookies with an extension. Only worth reporting if logout fails on a sensitive area or a password change fails to end sessions.
+
+## 302. #2130385 Lichess: a new account can create a blog post, which is not allowed yet, by using a request made by an older account (Low, Improper Access Control)
+- Bug: the old account's save request (with a solved captcha) can be replayed with the new account's cookie. The server accepts it and the new account can then edit the post.
+- Trick: take a request from a privileged state and swap only the session cookie. If the server checks the permission at the form page but not at save, the check is skipped.
+- Method: prepare a request in one browser, drop it, replay it with the other account's cookie, open the Location header. Screenshots for each step.
+
+## 303. #3287396 AWS VDP: internal LibreChat instance with open self-registration gives access to paid foundation models (Low, Authentication Bypass)
+- Bug: an internet-facing chat UI lets anyone sign up with a public email and use the models configured with company credentials. It might also give a code interpreter.
+- Trick: find internal tools on company domains (here `*.people.aws.dev`) with open registration. The risk is cost and data. The RCE claim was not tested.
+- Method: sign up with a throwaway address, show model access. Account details in the report are redacted. Rated Low.
+
+## 304. #3210022 Omise: the email confirmation link holds the user's email and is archived by Wayback Machine (Medium, Information Disclosure)
+- Bug: the confirm token is a signed Rails-style blob that includes the email in base64, and the link was captured by the archive.
+- Trick: decode every token you meet. Search web archives for `confirm`, `reset`, `invite` paths of the target. Signed and base64 tokens often reveal data. Check whether archived tokens still work.
+- Method: decode a token with a few lines of Python and find the email. The report suggests `robots.txt` and no PII in tokens. The tokens and emails are not copied. Caveat: expired links may be useless.
+
+## 305. #3086301 Brave (Leo AI Chat): URL construction for GitHub PR patches allows a different repository and unsanitized content in the AI context (High rated, Informative)
+- Bug: the code splits the page path, builds a `.patch` URL from user, repo and number parts without cleaning `..`, and the URL class then normalizes it to another repo. The fetched text goes into the model context, which gives prompt injection.
+- Trick: look at code that builds a URL from path parts, and let the URL parser fix the dots. Content fetched for AI context is untrusted input.
+- Method: code reading with the function and its logic, plus a crafted PR URL. Informative: the patch comes from a public repo, so the attacker can already put the same text on a page the user opens. Cut off.
+
+## 306. #3304704 WakaTime: OAuth account takeover through email change to a victim's address (Low rated, Informative)
+- Bug: sign up with GitHub, change the email to the victim's address. When the victim verifies it, the attacker's GitHub login still opens the same account, and removing the backup email re-adds the link.
+- Trick: pre-account takeover through the identity link. See #200, #289, #153.
+- Method: seven steps. The title says "Invalid", which fits the closure. Informative probably because the program's rules, or because it needs the victim to verify a mail they did not ask for.
+
+## 307. #2718253 Insightly: email verification bypass in the sign-up provisioning request (Critical, Improper Authorization)
+- Bug: a hidden `EmailAddress` parameter in the provisioning request can be set to an existing user's email, and the sign-up logs the attacker into that account. It also re-starts a trial.
+- Trick: when a signup flow has two email fields (form and request), change one after the verification step. Test with an existing user's address.
+- Method: intercept the signup request, edit the parameter, forward. Image proof. Cut off and brief.
+
+## 308. #3020733 Malwarebytes: email verification bypass through a race condition (None, Informative)
+- Bug: two email-change requests sent in parallel (one with the victim's address) produce one shared code that is sent to both inboxes, and the code verifies the victim's address on the attacker's account.
+- Trick: Burp's "send group in parallel" for state that stores a code per account but not per email. Check if one OTP is used for two pending values.
+- Method: 12 steps with a plus-address trick for three mailboxes. Informative: the attacker does not receive the victim's mail, and the report does not prove that the account really takes over.
+
+## 309. #2855610 Shopify: restricted staff can still manage a customer's data after the customer is removed from the company (Medium, Improper Access Control)
+- Bug: staff limited to company locations and customers can still see and edit a customer once that person is removed from the company, including after a personal order.
+- Trick: tests of "removed from scope" cases. Add, use, then remove the link, then check the permission again.
+- Method: nine steps in a dev store with a restricted staff role. Impact is privacy: personal addresses are available to staff that should only see company orders.
+
+## 310. #3217840 AWS VDP: code execution in Amazon MWAA through an old Airflow version (None, Informative)
+- Bug: Airflow 2.9.2 has a template injection in DAG documentation (a CVE fixed in 2.9.3), which can run code in the managed environment.
+- Trick: version checks on managed services, then a harmless proof (a template that evaluates arithmetic shows `9`), then list available classes in the template context. The report's author also asks how far testing is allowed, and a good reminder to stop at a minimal proof.
+- Method: upload a DAG file with a doc string that has the template marker, check the Grid view. Informative: the user is already allowed to run code through DAG files, so this gives no new access. Exploit steps beyond the first check are not copied. Cut off.

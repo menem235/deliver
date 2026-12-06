@@ -1,0 +1,55 @@
+# HackerOne Hacktivity web-app notes, batch 18 (reports 171 to 180)
+
+Source: public disclosed reports, disclosed Mar 13 to Apr 10 2026. I read the first ~2,800 characters of each body. Cut-off reports are marked. No tokens or cookies from the originals are copied.
+
+---
+
+## 171. #3020021 Mozilla Pontoon: any user can unapprove approved translations (Medium, Privilege Escalation)
+- Bug: `/translations/unapprove/` checks `can_translate OR author OR translation.approved`. The last term is true for exactly the translations being unapproved, so the check always passes.
+- Trick: read the permission code for an `or` that should be `and`, or a condition that is true in the target state.
+- Method: get the approved translation ID from `/get-history/`, POST it to the endpoint with a normal user's session and CSRF token. Cut off. Same author and style as #170, #175.
+
+## 172. #3518758 Nextcloud: direct photo URL gives access to other users' and deleted photos (None, Not Applicable)
+- Bug: a DAV photo URL still loads for another logged-in account, even after the owner deletes the photo.
+- Method: copy the URL from account A, open it as account B.
+- Caveat: Not Applicable. Host is redacted and it targets a hosted service, not the server code. Nothing shows the photo was private (shared album access, or a cache) and the URL needs the owner's identifier, so it is not guessable.
+
+## 173. #3634571 arkadiyt-projects (protodump): path traversal in `writeFile` through a weak prefix check (Medium, Path Traversal)
+- Bug: containment uses `strings.HasPrefix(base, outputDirAbs)` after `EvalSymlinks`. A descriptor name like `../out_pwn/x.proto` lands in a sibling folder whose name starts with the output folder name, and passes.
+- Trick: prefix-collision bypass. `/tmp/out` is a prefix of `/tmp/out_pwn`. Safe code adds a trailing separator or uses `filepath.Rel`.
+- Method: build a tiny crafted binary descriptor, create both folders, run the tool, show the file written outside. Limit: the sibling directory must already exist, and the victim must run the tool on a hostile file.
+
+## 174. #3634400 arkadiyt-projects (ssrf_filter): NAT64 local-use prefix `64:ff9b:1::/48` is not blocked (High, SSRF)
+- Bug: the Ruby SSRF filter blocks `64:ff9b::/96` but not the local-use NAT64 range (RFC 8215), so addresses embedding 127.0.0.1 or private IPv4 in that range count as public.
+- Trick: check blocklists against the full IANA special-purpose IPv6 registry, not only the common prefixes.
+- Method: a lab with an app using the library, the extra address added to loopback with NET_ADMIN, a server on it, and a control request to the blocked prefix. Caveat: exploitable only where the network really routes the prefix to internal hosts. Cut off.
+
+## 175. #3542546 RubyGems: ReDoS through user-supplied regex in OIDC access policy (None, resolved)
+- Bug: `Regexp.new(value).match?(claim)` with the `string_matches` operator, where the pattern comes from the user and the claim (such as a branch name) is attacker-influenced.
+- Trick: classic nested quantifier `^(a+)+$` with a long non-matching input.
+- Method: code reading only. Impact is blocked Puma workers. Severity None because Ruby 3.2+ has a default regex timeout, probably, and role creation needs an account.
+
+## 176. #3025797 Mozilla Pontoon: any user can pin or unpin any comment (Low, Privilege Escalation)
+- Bug: the Pin button is hidden in the front end for normal users, but `POST /pin-comment/` has no permission check.
+- Trick: when the UI hides a button by role, call the endpoint directly. Get IDs from `/get-team-comments/`.
+- Method: proxy capture, swap cookie, CSRF and comment ID. Cut off.
+
+## 177. #3378540 HackerOne: Burp Suite Pro reward redemption can be repeated with other emails (Low, Improper Access Control)
+- Bug: the level 4 reward goes through a Google Form with no tie to the user's account. Different emails gave different valid licenses.
+- Trick: test reward and coupon flows for one-per-account enforcement with alternate identities.
+- Method: submit the form with two addresses. Caveat: low, and the harm is to a sponsor. Fix is to bind the claim to the logged-in account.
+
+## 178. #3591764 Lovable VDP: free users can create "read" invite links, a Pro feature (Medium, Business Logic)
+- Bug: the UI blocks the View role for free plans, but `POST /projects/{id}/magic-codes` accepts `access_level: read` from any plan.
+- Trick: toggle the setting to force a request, then edit the parameter value in the proxy from the permitted `write` to the paid-only `read`.
+- Method: two accounts, accept the link, see viewer access. Impact is plan-gating only. Cut off.
+
+## 179. #3467641 Basecamp (Fizzy): Active Storage URLs open without login (Low, IDOR)
+- Bug: file and preview links are served to anyone who has the URL, no session needed.
+- Trick: copy an attachment URL into a private window.
+- Method: a short test with PDFs, images, text and HTML. Caveat: this is Rails' default design (signed, unguessable URLs). Low, and the report itself says it looks like a design issue. Needs the URL to leak first.
+
+## 180. #3507241 MetaMask (Starknet Snap): `enableAuthorize=false` skips the signing confirmation (Medium, Business Logic)
+- Bug: `signMessage` takes `enableAuthorize` from the caller. If false, no dialog appears and the key signs. A comment in the code says it was meant for one integration and should default to true.
+- Trick: look for caller-controlled "skip confirmation" flags in wallet and snap RPC handlers.
+- Method: HTML PoC served from localhost, installing the snap, then signing a message silently. Fix: default to true or restrict the flag to known origins. Cut off.

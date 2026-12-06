@@ -1,0 +1,50 @@
+# HackerOne Hacktivity web-app notes, batch 41 (reports 401 to 410)
+
+Source: public disclosed reports, disclosed Feb 6 to Feb 12 2025. I read the first ~800 characters of each body. Payloads, tokens and personal data are left out on purpose. Cut-off reports are marked.
+
+---
+
+## 401. #2666323 Dept of Defense: appeals can be filed as other users by editing a redirect response (Medium, Improper Authentication)
+- Bug: the report says that changing a 302 response to a 200 in the proxy lets the unauthenticated user fill and submit the appeal form, with another user's email, and that user then gets a confirmation email.
+- Trick: the part that is real is the second half. The submit step has no authentication on the server and accepts any email. The email check URL (`?email=`) also lets an outsider test whether an email is registered.
+- Caveat: response editing alone proves nothing (see #364 and #387). The accepted proof is the submitted appeal and the email sent to the victim. The program asked for one report per endpoint.
+
+## 402. #2964441 Top Echelon: clickjacking on the main domain (High claimed, no class)
+- Bug: the site can be put in an iframe (no frame protection header).
+- Trick: a standard page with a transparent iframe over a button.
+- Caveat: the PoC frames the home page, and the text mentions account deletion without showing a sensitive action. Many programs reject framing of a static page. Resolved here, but it needs a state-changing page to be convincing.
+
+## 403. #2979176 Xvideos (premium site): unauthenticated JSON lists show video metadata and prices (None, Information Exposure) NOT APPLICABLE
+- Bug: channel list endpoints return video details, including the price field, and direct links to premium pages.
+- Caveat: Not applicable. The data is what the public pages already show. The "financial data" is a price tag.
+
+## 404. #2979153 Xvideos (cams site): model list API shows birthdate, country and phone verification flag (None, Information Exposure) NOT APPLICABLE
+- Bug: the API for listing models includes a birthdate, age, location and a phone record with a verified flag, where the page shows less.
+- Trick: compare the JSON to what the page displays. Extra fields are the finding. Related: #366, #393.
+- Caveat: closed Not Applicable, probably because those fields are public profile data by design, and the phone number itself is masked. The "recommendation ID" part is not an issue. Personal data from the report not copied.
+
+## 405. #2627221 RubyGems: `Forwarded` header changes redirect host (Medium, None)
+- Bug: adding a `Forwarded: host=...` header makes the site redirect to that host.
+- Trick: test forwarding headers (`Forwarded`, `X-Forwarded-Host`) as alternatives to Host. Caches in front can store the poisoned redirect.
+- Caveat: you only control your own request unless a cache shares it. Show a cache effect to raise the value.
+
+## 406. #2979148 Xvideos (cams site): error page reflects text from the URL (None, Secure Design) INFORMATIVE
+- Bug: the 404 page prints the path text. The report uses it for a fake "maintenance" or "reward" message.
+- Note: the sample text in the report is a fake bounty message with a link (untrusted content, not followed).
+- Caveat: Informative. Content spoofing on an error page is low value unless it is a styled page that can pass for a real notice.
+
+## 407. #2882887 Django (via IBB): SQL injection in the `HasKey` lookup on Oracle, CVE-2024-53908 (High, SQL Injection)
+- Bug: if untrusted data is used as the left side of the `HasKey` lookup directly, it goes into the query. The common `field__has_key` form is not affected.
+- Trick: framework internals. Look at lookups that build SQL with string joins for one database backend. Needs developer misuse of the API.
+
+## 408. #2957962 Xvideos (adult video site): "open redirect" by editing a link in the browser (None, Open Redirect) SPAM
+- Bug: the reporter changes an `href` attribute in dev tools and clicks it.
+- Caveat: Spam. Editing your own page is not a bug. Never report something that needs you to change the page on your own side.
+
+## 409. #2931710 Rails (via IBB): `sanitize` bypass with math tags and style (Medium, XSS)
+- Bug: when the app allows both math tags and `style` in the sanitizer allowlist, the HTML parser's namespace rules turn text into live markup after sanitizing (mutation XSS).
+- Trick: mutation XSS. The sanitizer and the browser parse the same string differently around math, table and style elements. Only apps with that custom allowlist are exposed. Points to advisory #2519936.
+
+## 410. #2931691 Rails (via IBB): `sanitize` bypass with `noscript` (Medium, XSS)
+- Bug: the same parser disagreement with the `noscript` tag, with a quote inside an attribute that ends the tag in one parser and not in the other.
+- Trick: same family as #409. For tag-based allowlists, test the tags with special parsing rules (`noscript`, `style`, `math`, `svg`, `textarea`). Points to the advisory #2509647.

@@ -1,0 +1,55 @@
+# HackerOne Hacktivity web-app notes, batch 29 (reports 281 to 290)
+
+Source: public disclosed reports, disclosed Sep 23 to Oct 19 2025. I read the first ~1,100 characters of each body. Payloads are left out on purpose. Cut-off reports are marked.
+
+---
+
+## 281. #3384150 arkadiyt-projects (protodump): arbitrary file write through `go_package` (High, Path Traversal)
+- Bug: the output name is built from the `go_package` option inside a protobuf descriptor found in a binary. Dot-dot segments are not cleaned, and the path is joined to the output folder, so files land elsewhere. The tool also creates the folders.
+- Trick: a second route to the same tool as #173 (descriptor name). Look for every field that feeds a path, not just the obvious one.
+- Method: a PoC that replays the path-building code from the source and prints the final absolute path, with a real proto example. Needs the victim to run the tool on a hostile binary.
+
+## 282. #3383095 arkadiyt-projects (ssrf_filter): DNS rebinding between validation and connect (Critical rated, Informative)
+- Bug: the library resolves the host to check the IP, then passes the host name to `Net::HTTP.start`, which resolves again. A DNS server can answer a safe IP first and loopback second.
+- Trick: classic time-of-check to time-of-use with DNS. Use a rebinding domain with low TTL, or two A records.
+- Method: code reading with a suggested fix (connect to the checked IP, set the Host header, keep TLS name). Informative, probably because the library already pins the IP in its real code path and the claim was not shown to work (only theory and a screenshot). Compare #174.
+
+## 283. #3058919 Discourse: very large Markdown reply causes a 30 second delay then 502 (High rated, resolved)
+- Bug: a reply of ~800,000 characters ties up the server and ends in a gateway error.
+- Trick: size limits on posts. Test the biggest input a field accepts, and use a file from a public repo as the body so the request stays easy to repeat.
+- Method: reply to the welcome bot on the demo site, resend, time it. Caveat: a demo site, a single request, no load testing. Impact is argued, not shown.
+
+## 284. #3367292 Tucows VDP: CSRF on the shared notes save endpoint (Low, CSRF)
+- Bug: a POST with `ajax=save_note`, a `client_id` and a note has no CSRF token, so a hosted form can overwrite or delete another user's notes.
+- Trick: IDs can be found by being a member of the same organization, or guessed (1 for new installs). Burp's "Generate CSRF PoC" gives the page.
+- Method: capture the request, build a form with the victim's ID, host it, load as the victim. Video proof. Low: only notes. Cut off and partly redacted.
+
+## 285. #3255910 Tucows VDP: WordPress XML-RPC is enabled (None, Informative)
+- Bug: `system.listMethods` shows pingback and multicall, which can be used for DoS and brute-force amplification.
+- Trick: POST a method list request to `/xmlrpc.php`.
+- Method: one request. Informative: this is a default, well-known setting and programs mostly exclude it. Only report it with a working attack (for example, a login brute force that skips lockout).
+
+## 286. #3303136 Omise: pending team invites and accepted members survive when the inviter is removed (High rated, resolved)
+- Bug: admin A invites B as admin. Removing A does not cancel B's pending invite and does not remove B.
+- Trick: test lifecycle and revocation: remove, demote, disable the actor and see what they created still works. Related invites, API keys, and tokens are common leftovers.
+- Method: four steps with three accounts. Caveat: whether B should be removed is a policy choice, so severity was debated. The pending-invite part is the stronger finding.
+
+## 287. #2778441 Nextcloud: public `debug.log` at `/wp-content/debug.log` on the marketing site (Medium, Business Logic)
+- Bug: WordPress debug logging is on and the file is readable, with full server paths and possibly other data.
+- Trick: look for `wp-content/debug.log`, `error_log`, `.log` files in the web root.
+- Method: open the URL. The report only claims path disclosure. Another log may hold more sensitive lines, which the reporter did not read.
+
+## 288. #2311179 Nextcloud: directory listing of `/assets/` on the portal (Medium, Directory Listing)
+- Bug: the web server shows the file list of a static folder.
+- Trick: test asset folders for listings (`/assets/`, `/static/`, `/uploads/`, `/files/`).
+- Method: open the link. The reporter says they did not know if the host was in scope and did not look for secrets, which is the right restraint.
+
+## 289. #2305880 Nextcloud (apps site): email change is not verified, so any address can be set (Low, Secure Design)
+- Bug: an account created with one email can change to any other address with no confirmation message.
+- Trick: after signup, change the email and see whether a mail is sent to the new address. Same family as #200 (pre-account takeover) and #153.
+- Method: video proof only. The impact claim (full takeover) is more than shown, so Low is fair.
+
+## 290. #1392262 Insightly: stored XSS in a redirect link name on the email templates page (High, Stored XSS)
+- Bug: the link name goes into a `<script>` block on the Templates page without encoding. A closing script tag ends the block, and then an image tag runs script. A template expression marker in the payload also tested for server-side template injection.
+- Trick: when a value is printed inside a script tag, a closing script tag works even where quotes are escaped. Test template markers (`{{7*7}}`) in the same field to check for template injection.
+- Method: create a redirect link with that name, create an email template, wait for the page to render. It hits everyone in the organization who opens the page. Video proof.

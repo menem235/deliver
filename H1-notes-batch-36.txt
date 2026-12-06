@@ -1,0 +1,55 @@
+# HackerOne Hacktivity web-app notes, batch 36 (reports 351 to 360)
+
+Source: public disclosed reports, disclosed May 6 to May 15 2025. I read the first ~900 characters of each body. Payloads, tokens and cookies are left out on purpose. Cut-off reports are marked.
+
+---
+
+## 351. #3099816 Lichess (partner site lichess4545.com): open redirect in the OAuth flow (Low, Open Redirect) DUPLICATE
+- Bug: changing `redirect_uri` in the authorize step sends the user to any host after clicking Authorize.
+- Trick: the partner site's OAuth client registration does not pin the redirect URI, so the check is on the authorizing side of the flow.
+- Caveat: closed as duplicate, and the program pays nothing. The report asks for a letter of recommendation. If the code or token travels to the outside host, this would be higher. The report only claims "potential".
+
+## 352. #3085889 Lichess: weak login rate limiting (Critical claimed, no class) INFORMATIVE
+- Bug: claims no rate limit on the login endpoint, after removing the token and cookies from the request.
+- Trick: Intruder cluster bomb with large lists, since small lists get a 429.
+- Caveat: Informative. Rated critical with no proof of a real account found, and it admits the limiter works on small lists. The other lichess report (#336) shows a per-username lockout, so these two contradict each other.
+
+## 353. #2885269 Shopify: partner invitation can be accepted without email verification (Medium, Improper Access Control)
+- Bug: after a change, invitations no longer require clicking the emailed link. A person can create a new account with the invited address (no verification) and accept the invite.
+- Trick: lower-privilege members can see the list of pending invited addresses, such as an invited owner, so they can claim the invite.
+- Method: member sees the invited owner's address, registers it as a new account, accepts, becomes owner. Simplified to a single organization for the PoC.
+
+## 354. #3098717 WakaTime: user API key found in an old URL (None, Information Disclosure)
+- Bug: an archived URL (found with a URL-collection tool) contains a working API key.
+- Trick: look through web archive URLs for query strings with keys. Test whether the key still works.
+- Caveat: rated None. The key is in the title, not copied here. It belongs to a user, not the company, so it is limited.
+
+## 355. #2915647 Mozilla: Netlify token in public CI logs (Critical, Information Disclosure)
+- Bug: a public CI task log printed a deploy token. The token worked on the Netlify API and listed the account and its sites.
+- Trick: grep public CI logs for words like `auth:` or `token`. Verify with a read-only call such as listing accounts, and stop there.
+- Method: open the log, find the key, one GET to the accounts endpoint. The report lists the roles allowed on the account. The actual token role shown was Developer, so "full control" was overstated. Token redacted. Cut off.
+
+## 356. #3016540 xvideos: 2FA can be enabled on an account made with someone else's unverified email (Low, Improper Access Control) DUPLICATE
+- Bug: register with the victim's address without verification, turn on two-step. The real owner cannot register, and a later password reset still ends at the 2FA prompt.
+- Trick: pre-account takeover variant, with 2FA as the lock. Related: #200, #289, #306.
+- Caveat: duplicate of an earlier report that it cites.
+
+## 357. #2616045 Automattic: race condition claims more than one free domain (Medium, Business Logic)
+- Bug: the free-domain claim from a Gravatar profile uses a checkout request that can be duplicated and sent in parallel with different names, so several free domains are bought.
+- Trick: send a group of identical requests at once, changing one field (the domain name) per copy. Related: #326, which was rejected because no money or limit was involved. Here a paid benefit is exceeded.
+- Method: free account, claim flow, stop at the transactions call, duplicate it 1 to 15 times, send in parallel.
+
+## 358. #2965723 HackerOne: low-permission user reads the policy and updates of a program they cannot access (Medium, Improper Access Control)
+- Bug: an API key made by a user with access to only one program of an organization can fetch another program's policy and updates through the hacker API.
+- Trick: test API tokens against access limits set in the UI. UI groups often do not apply to the API.
+- Method: org with two programs, a user in a group for one, generate a key, call the other program's endpoint.
+
+## 359. #3079966 LinkedIn: HTML injection in the Premium support chat (Low, None)
+- Bug: a link typed into the chat is rendered as a clickable link for the support agent.
+- Trick: injection in a message that a staff member will read. The risk is phishing the agent, not scripts.
+- Caveat: only a link tag was shown to work, no script. The report self-rates Medium and the program rated Low.
+
+## 360. #3112106 Dust: member can use an AI agent the admin disabled (Medium, None)
+- Bug: the edit-message request has the agent name and ID. Changing them to a disabled agent works, with no server check.
+- Trick: the UI hides options, so test the same call with a value the UI does not offer.
+- Method: admin disables the agent, member sends a message, changes the mention and configuration fields, and gets replies.

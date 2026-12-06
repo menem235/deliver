@@ -1,0 +1,57 @@
+# HackerOne Hacktivity web-app notes, batch 15 (reports 141 to 150)
+
+Source: public disclosed reports, disclosed Jun 11 to Jun 29 2026. I read the first ~2,800 characters of each body. Cut-off reports are marked. Redacted parts are unreadable. I did not copy payload strings that carry encoded scripts, tokens or secrets.
+
+---
+
+## 141. #3765476 Essity (Umbraco ContactApi): unauthenticated file upload with CORS wildcard and no rate limit (High, Missing Authentication)
+- Bug: `POST /Umbraco/Api/ContactApi/SaveAttachment` stores any file without auth or CAPTCHA and returns a GUID-prefixed filename. `Access-Control-Allow-Origin: *` allows uploads from any website. A PDF with a JavaScript OpenAction was accepted.
+- Trick: test upload endpoints for file type and content checks (PDF with JS, SVG, HTML). Test CORS preflight with a fake origin.
+- Method: curl steps for PNG, PDF and the OPTIONS preflight, then a browser PoC page. Same family as #105. Cut off.
+
+## 142. #3817602 Node.js `--run`: shell injection in positional argument escaping (High, OS Command Injection; closed Informative)
+- Bug: on POSIX, `node --run <script> -- <arg>` mis-escapes single quotes in appended arguments, so one attacker-controlled argument breaks out and injects shell syntax, even when the wrapper spawns Node with `shell: false`.
+- Trick: tools that "escape" args for a shell by quoting. Test `'`, `\`, `"`, newlines, `$()`.
+- Method: realistic wrapper PoC with a safe request and an attack request, plus a docs link showing arguments after `--` are meant as data. Confirmed on three major versions.
+- Caveat: closed as Informative, probably because package scripts are shell commands and the program treated the scope as application misuse. Lesson: argue the documented boundary, but expect pushback on tool-design bugs.
+
+## 143. #3793533 Essity "Network Toolbox" CGI: reflected XSS (High, Reflected XSS)
+- Bug: legacy CGI echoes a non-integer `packet_size` into an `<h3>` error unencoded (GET and POST), with no CSP. The page source also leaks internal host data, a management IP and an SNMP community string.
+- Trick: error branches are the common XSS sink. Send a non-integer where an integer is expected. Check page source of old internal tools mirrored on the internet.
+- Method: harmless test strings (`<i>RAWTEST</i>`) to show raw reflection, and the research header. The secondary leak was reported but I did not copy values.
+
+## 144. #3734676 Taskcluster OAuth2: authorization codes reusable, wrong expiry column checked (Medium, Capture-Replay)
+- Bug: the token-exchange handler never consumes the code. It checks `entry.client_details.expires` (requested credential lifetime, such as one year) instead of the code's own 10-minute `entry.expires`. A leaked code can mint more tokens until a daily cron removes it. The same column mix-up exists in `/login/oauth/credentials`.
+- Trick: in OAuth servers, test code replay (use a code twice) and expired-code use. Read which column or field the expiry check really uses.
+- Method: end-to-end Mocha test in the project's own suite, step by step (authorize, exchange, replay), with RFC 6749 section references.
+
+## 145. #3723458 Khan Academy: 1-click account takeover via regex bypass in redirect validation (Critical, Improper Access Control)
+- Bug: `KA_DOMAIN_REGEX` has unescaped dots in `-uc.a.run.app`. An attacker domain `xfarr-6fmjyrz2lq-uc-a-run.app` passes. The `continue` parameter starts cross-domain auth, which appends a transfer auth token to the redirect URL. The attacker replays the token on a real domain to get session cookies.
+- Trick: leak frontend source from `.js.map` files to find validation regexes. Check regex for unescaped dots, missing anchors, and wildcard parts. Register a lookalike domain on a shared platform (Cloud Run).
+- Trick: look for one-time transfer tokens in URLs, and a redirect that can leak them.
+- Method: clear intended-versus-unintended table and a ready link on `classroom.khanacademy.org/login?continue=...`. Cut off.
+
+## 146. #2509022 Shopify help center AI chat: reflected XSS through markdown image greeting (Medium, Reflected XSS)
+- Bug: a cross-site POST to `help.shopify.com/en/search` (no CSRF protection) sets the chat `greeting` in the victim's session. The greeting is rendered as markdown, and an image link with a `javascript:` URL runs when clicked. The researcher's payload read user data and called the chat GraphQL.
+- Trick: markdown renderers in chatbots. Test `![x](javascript:...)` and links with `javascript:` or `data:` schemes. Chain a CSRF on a state-setting endpoint to place the payload.
+- Caveat: needs a click on the rendered image ("Mouse wheel click here" label). The payload is base64 and I did not copy it. Cut off.
+
+## 147. #3694007 HackerOne GraphQL: Elasticsearch Painless script execution through `Query.search.sort_query` (High, Code Injection)
+- Bug: `sort_query: String` goes to Elasticsearch as the raw `sort` parameter. A scripted sort runs Painless per document.
+- Trick: prove execution with two requests that differ only in the script, where one uses a constant key and one reads `_seq_no`, then compare ordering with a known baseline. This proves per-document code execution without reading data.
+- Method: tested only within own authorization boundary (own notifications index) and read only internal metadata. Lists other surfaces with the same argument as untested. Good model of restraint.
+
+## 148. #3558713 aws-cdk-lib NodejsFunction: command injection through bundling options (High, OS Command Injection)
+- Bug: `externalModules`, `define`, `loader`, `inject`, `esbuildArgs` are joined into one string passed to `bash -c` (or `cmd /c`) with no escaping. A malicious construct or PR can run commands on `cdk synth`, `deploy`, `diff`.
+- Trick: grep for `spawnSync('bash', ['-c', cmd])` and `.join(' ')` of options. Compare with #133 (another input to the same build helper).
+- Method: file and line map for each unescaped interpolation, assembly and execution. Cut off.
+
+## 149. #3393664 Rocket.Chat link preview: SSRF through DNS resolution to a local IP (High, SSRF)
+- Bug: the preview checks the posted hostname for local IPs, but not the address after DNS resolution. A domain with an A record pointing to an internal IP is fetched, and part of the response shows in the preview.
+- Trick: use a DDNS domain pointing to 127.0.0.1, 169.254.169.254, or LAN addresses. Compare to #124, where the problem was a second resolution (rebinding).
+- Method: three-attempt video (public URL works, direct internal IP blocked, domain to internal IP works).
+
+## 150. #3383079 Rocket.Chat oEmbed: SSRF through redirects (Medium, SSRF)
+- Bug: the first URL is filtered, but redirects are followed without checking the destination. A URL shortener pointing to an internal address bypasses the filter.
+- Trick: test redirect chains (302 to internal, to `file:`, to metadata). Use a shortener or your own redirector.
+- Method: same three-attempt format as #149. Fix: validate every hop.

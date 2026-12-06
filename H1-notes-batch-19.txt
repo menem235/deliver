@@ -1,0 +1,55 @@
+# HackerOne Hacktivity web-app notes, batch 19 (reports 181 to 190)
+
+Source: public disclosed reports, disclosed Jan 18 to Mar 12 2026. I read the first ~2,000 to 2,800 characters of each body. Cut-off reports are marked. No credentials or coupon codes from the originals are copied.
+
+---
+
+## 181. #3599248 Lovable VDP: open redirect fix bypassed with `/..//host` (Medium, Open Redirect)
+- Bug: `/auth/post-login?redirect=` was patched for `/\` and `/%5C` with a denylist. The value `/..//google.com` gets normalized to `//google.com`, a protocol-relative URL, so it still leaves the site.
+- Trick: after a redirect fix, try other normalization routes: `/..//`, `/.//`, `//`, tabs and newlines, `/%2f`, userinfo (`@`). Read the previous report for what was blocked.
+- Method: log in, visit the URL, observe the redirect. Fix is parsing the URL and allowlisting, not a denylist. Related: #186.
+
+## 182. #3557138 AWS VDP: code execution through string scanner bypass in aws-diagram-mcp-server (None, Informative)
+- Bug: the `generate_diagram` tool runs user Python with `exec()` in a namespace that already has `os` and `urlretrieve`. The scanner blocks literal strings like `os.system`, but `getattr(os, 'system')(...)` and `open()` pass.
+- Trick: string-pattern blockers are bypassed by reflection (`getattr`, `__dict__`, `__builtins__`). The AST import check was sound but pointless because dangerous modules were pre-loaded.
+- Method: MCP Inspector, call the tool, check a file written. Informative: the tool is meant to run code from an AI client and runs on the user's machine, so a trust-boundary argument was likely the reason. Cut off.
+
+## 183. #3370430 Lovable VDP: project visibility, a paid feature, set through the request body (Medium, Improper Access Control)
+- Bug: the create-project API accepts `visibility: Personal` or `Workspace` for free accounts. The UI limits the choices only.
+- Trick: edit one JSON field in the proxy for any paid-gated option. Same class as #178.
+- Method: intercept the create request, change the value, see 201 and the project with the paid setting.
+
+## 184. #2701701 Kubernetes ingress-nginx: nginx directive injection through the Ingress `path`, giving code execution (High, Code Injection)
+- Bug: `path` is not restricted enough, so a user who can create Ingress objects injects nginx config (and so read files, including the service account token).
+- Trick: a two-stage way around the CVE-2021-25748 mitigation, which blocked Lua in the obvious way. Stage 1: an ingress with `client_body_in_file_only on` stores a POST body as a file on the controller. Stage 2: a second ingress `include`s that file, which holds a `set_by_lua_block` that runs commands. Then one request triggers it.
+- Method: YAML for both ingresses, curl with `--resolve`, a header carrying the command. Impact needs ingress create permission (multi-tenant clusters). Cut off.
+
+## 185. #3581815 Lovable VDP: open redirect on `/auth/post-login` with `/\host` (None, resolved)
+- Bug: backslash-prefixed redirect value leaves the site. Also in `/purchase-success?redirect=`.
+- Trick: browsers treat `\` as `/`, so `/\host` becomes `//host`. Look at every `redirect`, `next`, `returnTo` parameter.
+- Method: log in and visit the link. Severity none, though a bypass (#181) was later accepted as medium.
+
+## 186. #3356149 Omise: 2FA requirement for team invites enforced only in the client (Medium, Improper Access Control)
+- Bug: the page decides from a response flag whether 2FA is on. Changing the flag from false to true in the proxy lets the invitation go through, so the server does not check.
+- Trick: Burp Match and Replace on JSON booleans in responses (`false` to `true`, `isAdmin`, `has2fa`). Good for any UI-enforced gate.
+- Method: block, replace, refresh, send invite. Fix is a server check. Compare #178, #183.
+
+## 187. #3556892 PortSwigger: HTML injection in the DAST trial form's confirmation email (Low, HTML Injection)
+- Bug: the first name is inserted into the confirmation email unescaped. A link inside a heading shows up in an email from PortSwigger's real mail system.
+- Trick: use someone else's email address as the recipient, so the victim gets a trusted email with your content. Check every form that sends mail.
+- Method: submit the form with a heading and link in the name field, check the inbox. Low, with phishing as the only impact. Cut off.
+
+## 188. #3183046 Omise: CDN caches pages once per unique query string (Medium rated, no class)
+- Bug: Cloudflare keys the cache on the full URL, so `?x=1`, `?abc=2` each create an entry.
+- Trick: look at `CF-Cache-Status: HIT` and a rising `Age` for each new parameter.
+- Method: two requests with different parameters on `/en/contact-sales`. Caveat: this is standard CDN behavior, and without a reflected parameter it is not poisoning. The claimed impact (eviction DoS) is weak.
+
+## 189. #3426839 AWS VDP: a free-shipping coupon from another report is reusable without limit (Low, Business Logic)
+- Bug: the merch store only checks that the coupon is valid, not whether it was used. A code left unredacted in a disclosed report works for all orders.
+- Trick: read disclosed reports for leftover codes and keys, then test whether they are one-time. The code itself is redacted here and not copied.
+- Method: apply the coupon, show shipping cost drops to zero. Cut off.
+
+## 190. #2541962 Pixiv (VRoid Hub): hidden comments disclosed through the like endpoint (Medium, IDOR)
+- Bug: `POST /api/statuses/{id}/hearts` works on comments that the owner hid by disabling comments. The response returns the comment text and author.
+- Trick: use an action endpoint (like, report, share, follow) with an object ID that the UI hides. The response often leaks the object.
+- Method: two accounts. The victim posts a comment and turns comments off. The comment ID is found in page source (`entityIds`). The attacker posts a like request with that ID. IDs are numeric, so enumeration is possible.

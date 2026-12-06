@@ -1,0 +1,56 @@
+# HackerOne Hacktivity web-app notes, batch 13 (reports 121 to 130)
+
+Source: public disclosed reports, disclosed Jul 14 to Jul 31 2026. I read the first ~2,800 characters of each body. Cut-off reports are marked. Redacted parts are unreadable. No secrets from the originals are copied.
+
+---
+
+## 121. #3644182 Hover (Tucows): stored XSS in the nameserver field (Low, Stored XSS)
+- Bug: the nameserver PUT request accepts an `<img onerror>` payload that renders on the settings page. Self-XSS only, since only the account owner sees it.
+- Trick: replay the save request in Repeater with the field changed. UI validation is client side. Look at fields with an obvious format (hostnames, IPs) for missing server-side validation.
+- Caveat: the report itself admits self-XSS and weak impact, hence Low. To raise it, find a place another user or an admin views the value (account sharing, support tools).
+
+## 122. #3606773 phpBB: stored XSS via SVG upload, blocklist and 256-byte scan limit (Medium, Stored XSS)
+- Bug: `check_content()` has a short disallowed list (`script`, `img`, `a href`, ...), so `<svg onload>` and `<animate onbegin>` pass. It also scans only the first 256 bytes, so padding past that even allows `<script>`. SVG is served inline as `image/svg+xml`.
+- Trick: bypass client-side extension limits (plupload) by editing the multipart request in Burp. Pad a payload past a fixed scan window. SVG event handlers (`onload`, `onbegin`).
+- Caveat: `.svg` is not in the default allowed extensions, and must be in a non-image group. Title mentions a self-propagating worm. Cut off.
+
+## 123. #3553340 Rails Active Storage: Vips transformer lacks `validate_transformation` (High, Path Traversal; closed Informative)
+- Bug: after CVE-2025-24293 the ImageMagick transformer got an allowlist and denylist, but Vips (default since Rails 7.0) inherits a base check that rejects only `combine_options`. Operations like `write_to_file` reach `image_processing` and `Vips::Image`.
+- Trick: after a CVE fix, check the sibling implementations (another processor, adapter or backend) for the same hardening.
+- Method: gap shown by comparing two files, plus a Docker PoC with the gem pipeline.
+- Caveat: marked informative. The PoC calls the gem directly, and the Rails entry point (`blob.variant(...)`) likely does not let a user supply arbitrary operation names. The report did not prove user-controlled input reaches it. A lesson: show the real attacker input path.
+
+## 124. #3473145 Rocket.Chat: unauthenticated SSRF via DNS rebinding in the Voxtelesys SMS hook (High, SSRF)
+- Bug: `/api/v1/livechat/sms-incoming/voxtelesys` takes media URLs. `checkUrlForSsrf` resolves the name, then `fetch` resolves it again. A rebinding DNS server returns an external IP with TTL 0 first, then the internal IP. A livechat agent can download the response.
+- Trick: check-then-fetch with two separate DNS resolutions (TOCTOU). Bypasses of an earlier CVE-2024-39713 fix. Webhook endpoints for SMS providers are often unauthenticated.
+- Method: lab with an internal httpbin and a custom DNS server on the LAN. Prerequisite: the integration enabled in settings. Cut off in the root-cause section.
+
+## 125. #3775702 AWS CloudWatch: non-production endpoints skip CloudTrail (Medium, Insufficient Logging)
+- Bug: four non-production CloudWatch endpoints accept normal IAM credentials, give permission-dependent answers, and log nothing to CloudTrail, so stolen credentials can be enumerated silently.
+- Trick: enumerate alternate endpoints (`--endpoint-url`, `--cli-connect-timeout` style flags, pre-prod hostnames) and test them against a privileged and a no-permission role while checking CloudTrail.
+- Method: two-principal validation (admin and noperm), checks that responses differ, and no CloudTrail event for each. Cites AWS's own stated position that this is reportable.
+
+## 126. #3621606 monerod ZMQ RPC: log injection (Medium, CRLF Injection)
+- Bug: the ZMQ RPC request body is logged before validation, so embedded newlines forge log lines ("authentication succeeded for admin") and persist attacker text.
+- Trick: markers in the payload (`ATTACKER_MARKER_BEGIN/END`) make it easy to find in logs. Needs a ZMQ endpoint reachable and request-trace logging enabled.
+- Method: pyzmq PoC and a list of affected tags by commit containment. Impact is limited, the same family as #115.
+
+## 127. #3781785 Essity ADFS login: reflected HTML injection via `infotext` / `signintext` (High, Improper Input Validation)
+- Bug: a custom ADFS theme script reads `infotext` and `signintext` URL parameters and writes them with `innerHTML`. A crafted `/adfs/ls?...&infotext=<h2>..<a href=...>` link adds phishing text and a link to the real login page.
+- Trick: look at custom login-page themes (ADFS `onload.js`) for URL parameters rendered into the DOM. Check whether script tags are blocked but HTML is not.
+- Method: unique markers (`SIGNIN_MIN_93470`) to prove reflection, and screenshot of hover link. Notes the host was out of scope but belongs to the brand.
+
+## 128. #3873072 Essity (WordPress 7.0): unauthenticated SQL injection through REST batch route confusion (Critical, SQL Injection)
+- Bug: in `/wp-json/batch/v1`, a sub-request path that fails `parse_url()` is not added to `$matches` but the loop index still advances, so sub-request N runs with handler N+1. A nested batch inside a `POST /wp/v2/categories` body lets `GET /wp/v2/categories?author_exclude=<payload>` run as a posts query. `WP_Query` checks `! empty($q['author__not_in'])` without an array check, so a string skips `absint()` and lands in `NOT IN (...)`.
+- Trick: batch and multiplexer endpoints with index-based dispatch. Invalid items that shift an index. Look for type confusion where an array-typed value arrives as a string.
+- Method: fingerprint the version from `/feed/` generator tag, a non-destructive structural check (nested envelope with `parse_path_failed`, patched servers return a flat envelope), then a time-based `SLEEP(N)` confirmation. Cut off.
+
+## 129. #3779690 Rocket.Chat: stored XSS in HTML export, entry through unauthenticated LiveChat (Medium, Stored XSS)
+- Bug: `exportMessageObject()` writes `messageObject.msg` and username into the HTML export without escaping and with no CSP. An anonymous LiveChat visitor can inject script that runs when an admin exports the conversation, or when any member uses the GDPR "Download My Data" export.
+- Trick: look for export and report generators (HTML, CSV, PDF) that skip escaping and where input comes from anonymous widgets. Executes in `file://` context.
+- Method: points at an escaped email-notification path in the same codebase to show the developers knew. Tested on Rocket.Chat 6.3.12 in Docker.
+
+## 130. #3581911 Basecamp Trix 2.1.16: sanitizer bypass via `data-trix-serialized-attributes` (Low, Stored XSS)
+- Bug: Trix's DOMPurify hook keeps any `data-trix-*` attribute. Serialization later parses `data-trix-serialized-attributes` JSON and calls `setAttribute` on each pair without sanitization. A `data-trix-attachment` with `content` containing that attribute with `onerror` produces an event handler in the exported HTML.
+- Trick: look at sanitizer allowlists for prefixes (`data-*`) combined with later code that turns those attributes back into real ones (deserialization or re-hydration).
+- Method: demo page using the CDN build and a "Trigger XSS" button that simulates save and render. Reproducible on the official `trix-editor.org` demo. Cut off.

@@ -1,0 +1,53 @@
+# HackerOne Hacktivity web-app notes, batch 16 (reports 151 to 160)
+
+Source: public disclosed reports, disclosed Apr 27 to Jun 10 2026. I read the first ~2,800 characters of each body. Cut-off reports are marked. Redacted parts are unreadable. No credentials or tokens from the originals are copied.
+
+---
+
+## 151. #3584078 Essity (tena.com.tr): directory listing exposes DB credentials and site backups (Critical, Information Exposure)
+- Bug: the web server lists its whole file tree, including a ~69 MB site backup, database credentials, internal documents and the uploads directory.
+- Trick: browse the web root and common folders for listings (`/backup/`, `/old/`, `/uploads/`, `/files/`). Look for `.zip`, `.sql`, `.bak`, config files.
+- Method: this report is short and the details are redacted. Impact is argued from what was visible. Good practice is to prove access to credentials without using them against the database.
+
+## 152. #3608558 phpBB 4.0 alpha: blind POST SSRF through a Web Push endpoint (Medium, SSRF)
+- Bug: a registered user subscribes with any URL as the push `endpoint` (only valid P-256 keys are needed, easy to generate). Stored without validation, later phpBB sends a POST to it through Minishlink WebPush and Guzzle when a notification is generated for that user.
+- Trick: look for features where a user stores a callback URL (webhooks, push endpoints, avatar URLs, feeds, Jabber in the old version). Trigger the send by creating a notification (reply, quote, PM).
+- Method: links the earlier Jabber SSRF report of the same class. Prerequisite: admin enabled Web Push with VAPID keys (default off, but per-user default on). Verified in Docker with a DB insert plus listener.
+
+## 153. #3737516 Essity brand portal (Craft CMS): self-registration, verification bypass through password reset, PII leak (Medium, Authentication Bypass)
+- Bug: public registration API creates a pending user. Password reset still works for it, and `set-password` flips the status to active, so email verification is skipped. Login works, and `/api/people-finder.json` gives 2,480 employee names, emails and profile URLs. SAML SSO was supposed to be required.
+- Trick: the same pending-account plus password-reset activation trick as #33 and #63. Get the CSRF token from a public endpoint (Blitz cache `/actions/blitz/csrf/json`).
+- Method: fully scripted chain, step by step, with responses. Personal data was only counted, not copied. Cut off.
+
+## 154. #3726887 Essity (SAP CDC / Gigya): role and billing fields are `clientModify` (Critical, Improper Privilege Management)
+- Bug: `accounts.getSchema` is readable unauthenticated and shows `writeAccess: clientModify` on `data.role`, `data.org.bpid`, `data.org.roles.name`, `data.orgName`, `data.crmId`, `data.soldTo`, and more. Any signed-in user can set them from the browser. The site's login script reads the role from those fields to decide the session.
+- Trick: with Gigya or SAP CDC, request the schema and look for `clientModify` on role, tenant and billing fields. Try writing them with the public `accounts.setAccountInfo`. Compare with the site's use of those values.
+- Method: schema listing with a Python filter, then an end-to-end PoC. Cut off.
+
+## 155. #3676308 CoinMate: `/api/bitcoinWithdrawalFees` needs no auth though documented as private (Medium, Improper Authentication)
+- Bug: documented as USER OPERATION with a signature, but a plain POST returns fee data (low, high, timestamp). All other private endpoints reject unauthenticated calls.
+- Trick: compare the official API docs and client libraries with the live behavior. Call each documented private endpoint without credentials.
+- Method: evidence from docs plus Java and TypeScript clients (`postPrivate`). Low data sensitivity, so Medium is generous.
+
+## 156. #3589269 Essity (essity.it): 0.CL request smuggling desync (Critical, HTTP Request Smuggling)
+- Bug: a malformed `Content-Length` header (obfuscated, with a line fold) is ignored by the front end and used by the back end, giving a 0.CL desync. Impact is taking over other users' requests.
+- Trick: use Turbo Intruder with an early-response gadget (a path like `/CON` that the server answers before reading the body), and 100 concurrent connections. Follows the PortSwigger "HTTP/1.1 must die" research.
+- Method: script template with stage 1 (poison), a chopped second stage and a revealed stage. Cut off. Cookies in the original are not copied.
+
+## 157. #3723002 Liberapay: broken link hijacking, team member's expired Twitter account (None, Informative)
+- Bug: a team member's profile links an expired X (Twitter) handle, and the donate page says the account is verified by an automated process.
+- Caveat: closed as Informative. It claims a live account (they "hijacked" it for PoC) and it is a duplicate pattern of #158. A good lesson: low-impact dangling link reports are often closed, and registering the handle of a team member is risky.
+
+## 158. #3721519 Liberapay: same broken link hijacking for another team member (None, resolved)
+- Same bug as #157 with another profile. The donation page's "Recipient Identity" text claims verification of the linked account, which would mislead donors if the handle is taken over.
+- Trick: check "verified" linked-account sections for dead handles (social, GitHub, domains). Check whether verification is checked once or repeatedly.
+
+## 159. #3580511 Rails Active Storage DiskService: path traversal through custom blob keys (Medium, Path Traversal)
+- Bug: `.attach({key:, io:, filename:})` forwards `key:` through `build_after_unfurling`. `has_secure_token` does not overwrite a preset key, and `DiskService#path_for` joins the key into a path without validation, so `../` gives file write, read and delete.
+- Trick: look for documented options (like `key:` for S3 folder layout) that developers will fill with user data. Trace the key down to the file path.
+- Method: line-linked chain of four steps. The severity depends on app-level exposure, since an app must pass user input into the Hash. Cut off.
+
+## 160. #3279441 Mozilla add-ons (allizom): "Mozilla" keyword filter bypassed by a Unicode homoglyph (Low, Improper Input Validation)
+- Bug: the display name "Mozilla" is blocked, but a name with a Cherokee letter (U+13B7) in place of M is accepted and looks identical.
+- Trick: homoglyph and normalization bypasses on name blocklists. Try Cyrillic, Greek, Cherokee, fullwidth, zero-width characters, and case-folding differences. Compare after NFKC normalization.
+- Method: screenshot sequence: blocked name, accepted lookalike, profile display. Low severity because it is impersonation without a technical impact.

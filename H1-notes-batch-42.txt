@@ -1,0 +1,51 @@
+# HackerOne Hacktivity web-app notes, batch 42 (reports 411 to 420)
+
+Source: public disclosed reports, disclosed Jan 24 to Feb 6 2025. I read the first ~750 characters of each body. Payloads, tokens and personal data are left out on purpose. Cut-off reports are marked.
+
+---
+
+## 411. #2931688 Rails (via IBB): `sanitize` bypass with `style` plus `svg` or `math` (Medium, XSS)
+- Bug: the sanitizer's allowlist with these tag pairs lets markup through that the browser re-parses as live script containers. Mutation XSS again. Points to advisory #2503220.
+- Trick: family of #409, #410 and #412. Allow-list pairs of tags from different parsing contexts (HTML, SVG, MathML) are the weak point.
+
+## 412. #2931639 Rails (via IBB): `sanitize` bypass when `style` is allowed (Medium, XSS)
+- Bug: same family as #411. `style` alone in the allowlist is enough. Points to advisory #2519936.
+- Caveat: only apps that add `style` to the tag allowlist are affected. The defaults are safe.
+
+## 413. #2846011 Khan Academy: XSS through the legacy graphie-to-PNG service (Critical, DOM XSS)
+- Bug: an open upload endpoint on a sandbox domain stores a drawing (script, SVG and JSON data) under a file name that is a hash of the script only. So an attacker uploads the same script with malicious SVG and label data, and overwrites a real asset on the CDN and S3 bucket. The renderer puts a label into the page as HTML when math typesetting is off.
+- Trick: content addressed names where the hash does not cover all parts of the object. Overwrite, then wait for the CDN cache to refresh. The PoC simulated the final step with browser dev tools overrides, so it did not touch real users.
+- Impact: script on any page with a graphie, on the main domain. Related idea: #340 (script on a trusted host).
+
+## 414. #2389565 Rails: Action Text XSS in the edit page (Medium, Stored XSS)
+- Bug: an attachment element with an HTML content type holds escaped markup. The show page is safe, but the edit page puts it into the editor in a way that runs it.
+- Trick: test every view of the same stored data (show, edit, preview, export). Sanitizing is often done for one and not the other. Likely from a change in Rails 7.1 (not in 7.0).
+- Method: scaffold app with rich text, post the body from the browser console with the CSRF token, open the edit page. Attack needs other users with edit access.
+
+## 415. #2342461 MTN Group: "admin path" shown in page source (High claimed, Improper Access Control)
+- Bug: a page includes the WordPress admin AJAX URL.
+- Caveat: that URL is always public in WordPress front ends. Not a bug. The "High" and the long impact list look like a mistake in triage, so do not copy this pattern.
+
+## 416. #2322663 MTN Group: page text edited in dev tools is sent as an SMS (Medium, IDOR)
+- Bug: after phone verification, the offers page sends an SMS whose text is taken from the page (client side) and not set by the server. So the user can send a message with free text to the number they verified, from the company's sender name.
+- Trick: test what a "send me" button submits. If message content is in the request, it is a message injection problem. Name is "IDOR" in the label but it is an SMS content injection.
+- Caveat: the "victim" is whoever the attacker can verify. The report says authentication is not needed. See #417.
+
+## 417. #2319586 MTN Group: any phone number's offers page by changing a URL parameter (Medium, Improper Access Control)
+- Bug: after you log in with an OTP for your own number, the list URL has `phone=` and works for other numbers.
+- Trick: look at the URL after login for the identity parameter, then swap it. Phone numbers are easy to guess, no need for random IDs. Related: #389.
+- Impact: view and act on another customer's offers, for example buy data or airtime. The report says it could also send messages (see #416).
+
+## 418. #2926447 Dept of Defense: public Drive folder with military orders including SSNs (Critical, Information Disclosure)
+- Bug: a government page links to a Google Drive folder that is open to anyone, and holds order PDFs with personal data.
+- Trick: look on government pages for links to cloud storage and open them in a signed-out window. Related: #400.
+- Caveat: personal data not copied. The right proof is a screenshot with redactions, and then stop.
+
+## 419. #2888784 Dept of Defense: reflected XSS through the `code` parameter inside an inline script (Medium, Reflected XSS)
+- Bug: the value of `code` is printed inside a single-quoted JavaScript string, three times in the page. A quote and a line break end the string and add code. The link works on the home page of a store site, which has a login form.
+- Trick: when a value is reflected inside a script block, break out of the string, not the tag. Test with a quote and a CR LF.
+- Method: one crafted link. The report shows the rendered source with the three injection points. Same app as #420.
+
+## 420. #2853410 Dept of Defense: reflected XSS on the same `code` parameter, another host (Medium, Reflected XSS)
+- Same bug and same template as #419 on a sister site (the page is a login and SSO redirect script for a procurement store). The report suggests escaping the quote and lists three injection points. The two were filed separately for each host.
+- Trick: when you find a bug in a shared template, look for the other hosts running it. The program asked for a report per host.

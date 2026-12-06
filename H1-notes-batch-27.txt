@@ -1,0 +1,57 @@
+# HackerOne Hacktivity web-app notes, batch 27 (reports 261 to 270)
+
+Source: public disclosed reports, disclosed Nov 14 to Nov 19 2025. Eight of ten are Revive Adserver (6.0.0 and 6.0.1), found in one wave. I read the first ~1,200 characters of each body. Payloads, tokens and cookies are left out on purpose. Cut-off reports are marked.
+
+Pattern worth knowing: Revive is an old PHP admin app that prints many values without escaping. Researchers walked the admin menus, put markup in every name field, and visited every page that shows that name. Compare #260.
+
+---
+
+## 261. #3404968 Revive Adserver: stored XSS in the banner Name field (Low, Stored XSS)
+- Bug: banner name is saved as typed and shown unescaped to users added to the banner under User Access (advertisers).
+- Trick: the victim must be a lower-privilege user given access to the object, so the attacker is the manager who creates the banner. The report argues that this is outside the program's stated "banners can run JavaScript anyway" exclusion.
+- Method: put markup in the name, add a victim user, log in as the victim and open Banners. Video proof. Rated Low because of the exclusion.
+
+## 262. #3403727 Revive Adserver: reflected XSS in `banner-zone.php` (Medium, Reflected XSS)
+- Bug: the "Website" search box on the Linked Zones page is placed in the page without encoding.
+- Trick: search and filter fields on admin pages are often reflected in the results header or input value.
+- Method: type markup into the search box on the Linked Zones tab. Two screenshots.
+
+## 263. #3401612 Revive Adserver: any manager can delete another manager's banner (High, IDOR)
+- Bug: `banner-delete.php` checks access to the client and campaign in the URL but not to the banner. A request with your own client and campaign IDs and someone else's `bannerid` deletes their banner.
+- Trick: the "mixed ownership" pattern. A check passes for the parent object you control while the child object comes from elsewhere. Found by comparing with `campaign-delete.php`, which checks inside the loop.
+- Method: two managers, copy your own CSRF token from any action link, change `bannerid` (sequential). Local test setup. Cut off.
+
+## 264. #3400506 Revive Adserver: stored XSS in conversion statistics through the tracker name (High, Stored XSS)
+- Bug: an advertiser names a tracker with markup, and `stats-conversions.php` prints the name raw in a table for admins.
+- Trick: low-privilege to admin escalation. The report shows the vulnerable line and the data path. The page might not be in the menu on fresh installs, and the report says so, which helps the triage.
+- Method: create tracker, add conversion rows, open as admin. Cookie theft was shown in a lab. Cut off.
+
+## 265. #3399809 Revive Adserver: stored XSS in the campaign name on the inventory retrieve page (Low, Stored XSS)
+- Bug: campaign name is shown unescaped by `inventory-retrieve.php`.
+- Trick: same idea as #260 for another page that lists the name. Visit every page that prints a name.
+- Method: set the name, open the page. Two screenshots. Low severity as the page shows the user's own data.
+
+## 266. #3399218 Revive Adserver: script injection in email sender settings disables the UI (Low, Business Logic)
+- Bug: the "from name" and "from company" settings are saved and later printed without encoding. The report claims the page becomes unusable for admins (a client-side denial).
+- Trick: settings pages reach every admin. Test them all.
+- Method: one multipart POST to the email settings page. The details of the payload are not copied. Rated Low since only admins can change settings, so it is mostly self-harm.
+
+## 267. #3399191 Revive Adserver: reflected XSS in `account-preferences-plugin.php` through `group` (Medium, Reflected XSS)
+- Bug: the `group` query parameter is reflected without encoding, and the report shows a blind-XSS callback style and a plain popup style.
+- Trick: try a mixed probe string first, with quote characters and a fake tag, to see which characters survive.
+- Method: open the URL with the parameter set. Only non-destructive payloads were run.
+
+## 268. #3398283 Revive Adserver: changing another user's email, including admin's, without the password (High, Improper Access Control)
+- Bug: the UI asks for the current password to change an email, but `agency-user.php` (User Access) updates any user's email with just a POST and a CSRF token.
+- Trick: compare two paths that do the same thing and look for the one that lacks re-authentication. An email change leads to account takeover through password reset.
+- Method: edit the admin user in User Access, intercept Save, change the email field. Video proof. Needs access to the User Access page.
+
+## 269. #3328291 AWS VDP (VPC CNI): network policy still applies to Completed pods, so a new pod with the same IP inherits access (Medium, Improper Access Control)
+- Bug: the controller keeps firewall rules for finished pods (Jobs). If a new unrelated pod gets that IP, it gets the old pod's allowed access until the Completed pod is deleted.
+- Trick: think about lifecycle and IP reuse in networking features. Try a state that is not Running (Completed, Failed, Terminating).
+- Method: a full manifest set: a service with a policy that allows only a labeled pod, a Job with the label that completes, then another pod that reuses the IP. Tested on several EKS versions and the add-on. Cut off.
+
+## 270. #3382796 AWS VDP (Twitch): public listable S3 bucket with JSON and config files (Low, Information Disclosure)
+- Bug: an S3 bucket allows anonymous listing and returns `ListBucketResult`, with config and JSON file names.
+- Trick: bucket names derived from the product name, and `curl` on the root of the bucket hostname.
+- Method: one curl, with the listing saved. The reporter did not open the files, which is the safe line. Severity is Low as no contents were shown to be sensitive. Names and dates are redacted.
